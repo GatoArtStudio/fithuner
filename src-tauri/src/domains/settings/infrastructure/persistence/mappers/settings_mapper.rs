@@ -62,6 +62,7 @@ pub fn to_domain(model: SettingsModel) -> AppSettings {
 mod tests {
     use super::*;
     use crate::domains::settings::domain::{PreviewSettings, SidebarSettings};
+    use crate::domains::shared_kernel::location::Location;
 
     #[test]
     fn round_trips_every_setting() {
@@ -79,7 +80,7 @@ mod tests {
                 quick_look_enabled: false,
                 ..PreviewSettings::default()
             },
-            sidebar: SidebarSettings::new([std::env::temp_dir().join("projects")]),
+            sidebar: SidebarSettings::new([Location::from(std::env::temp_dir().join("projects"))]),
             updates: UpdateSettings {
                 check_on_startup: false,
                 auto_download: true,
@@ -92,8 +93,8 @@ mod tests {
     #[test]
     fn keeps_the_order_of_saved_pinned_folders() {
         let folders = vec![
-            std::env::temp_dir().join("zeta"),
-            std::env::temp_dir().join("alpha"),
+            Location::from(std::env::temp_dir().join("zeta")),
+            Location::from(std::env::temp_dir().join("alpha")),
         ];
         let settings = AppSettings {
             sidebar: SidebarSettings::new(folders.clone()),

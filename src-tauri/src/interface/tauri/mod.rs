@@ -9,5 +9,6 @@ pub mod folder_watching;
 pub mod locations;
 pub mod native_drag;
 pub mod places;
+pub mod remote_connections;
 pub mod settings;
 pub mod trash_bin;

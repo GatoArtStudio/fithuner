@@ -1,21 +1,22 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+
+use crate::domains::shared_kernel::location::Location;
 
 pub const MAX_PINNED_FOLDERS: usize = 50;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SidebarSettings {
-    pinned_folders: Vec<PathBuf>,
+    pinned_folders: Vec<Location>,
 }
 
 impl SidebarSettings {
-    /// Keeps the order of the input. Relative paths are dropped and a repeated
-    /// folder keeps its first position. Existence is not checked: a drive may be unplugged.
-    pub fn new(folders: impl IntoIterator<Item = PathBuf>) -> Self {
+    /// Keeps the order of the input. Relative local paths are dropped, remote folders are kept, and a
+    /// repeated folder keeps its first position. Existence is not checked: a drive may be unplugged.
+    pub fn new(folders: impl IntoIterator<Item = Location>) -> Self {
         let mut seen = HashSet::new();
         let pinned_folders = folders
             .into_iter()
-            .filter(|folder| folder.is_absolute())
+            .filter(is_pinnable)
             .filter(|folder| seen.insert(folder.clone()))
             .take(MAX_PINNED_FOLDERS)
             .collect();
@@ -23,20 +24,29 @@ impl SidebarSettings {
         Self { pinned_folders }
     }
 
-    pub fn pinned_folders(&self) -> &[PathBuf] {
+    pub fn pinned_folders(&self) -> &[Location] {
         &self.pinned_folders
+    }
+}
+
+fn is_pinnable(folder: &Location) -> bool {
+    match folder {
+        Location::Local(path) => path.is_absolute(),
+        Location::Remote { .. } => true,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
-    fn absolute(name: &str) -> PathBuf {
-        std::env::temp_dir().join(name)
+    fn absolute(name: &str) -> Location {
+        Location::from(std::env::temp_dir().join(name))
     }
 
-    fn folders(names: &[&str]) -> Vec<PathBuf> {
+    fn folders(names: &[&str]) -> Vec<Location> {
         names.iter().map(|name| absolute(name)).collect()
     }
 
@@ -51,10 +61,20 @@ mod tests {
     }
 
     #[test]
-    fn drops_relative_folders() {
-        let settings = SidebarSettings::new([PathBuf::from("relative"), absolute("kept")]);
+    fn drops_relative_local_folders() {
+        let settings =
+            SidebarSettings::new([Location::from(PathBuf::from("relative")), absolute("kept")]);
 
         assert_eq!(settings.pinned_folders(), [absolute("kept")]);
+    }
+
+    #[test]
+    fn keeps_valid_remote_folders() {
+        let remote = Location::parse("remote://nas/var/www").unwrap();
+
+        let settings = SidebarSettings::new([remote.clone(), absolute("kept")]);
+
+        assert_eq!(settings.pinned_folders(), [remote, absolute("kept")]);
     }
 
     #[test]
@@ -66,7 +86,7 @@ mod tests {
 
     #[test]
     fn keeps_at_most_the_maximum_number_of_folders() {
-        let all: Vec<PathBuf> = (0..MAX_PINNED_FOLDERS + 10)
+        let all: Vec<Location> = (0..MAX_PINNED_FOLDERS + 10)
             .map(|index| absolute(&format!("folder-{index}")))
             .collect();
 

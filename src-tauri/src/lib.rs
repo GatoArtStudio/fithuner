@@ -13,7 +13,9 @@ use domains::app_updates::infrastructure::{
     SystemLinkOpener, TauriApplicationRestarter, TauriUpdateSource,
 };
 use domains::directory_browsing::application::{ListDirectory, ListDirectoryUseCase};
-use domains::directory_browsing::infrastructure::StdFileSystem;
+use domains::directory_browsing::infrastructure::{
+    RemoteFileSystem, RoutingFileSystem, StdFileSystem,
+};
 use domains::file_clipboard::application::{
     ClearCutMarker, ClearCutMarkerUseCase, PlaceFilesOnClipboard, PlaceFilesOnClipboardUseCase,
     ReadClipboardFiles, ReadClipboardFilesUseCase,
@@ -43,6 +45,19 @@ use domains::native_drag::application::{StartNativeDrag, StartNativeDragUseCase}
 use domains::native_drag::infrastructure::{OsDragAdapter, StdEntryChecker};
 use domains::places::application::{ListPlaces, ListPlacesUseCase};
 use domains::places::infrastructure::OsPlacesProvider;
+use domains::remote_connections::application::{
+    ConnectToServer, ConnectToServerUseCase, DisconnectFromServer, DisconnectFromServerUseCase,
+    ForgetServerIdentity, ForgetServerIdentityUseCase, ListConnections, ListConnectionsUseCase,
+    PendingIdentities, PickPrivateKeyFile, PickPrivateKeyFileUseCase, RemoveConnection,
+    RemoveConnectionUseCase, SaveConnection, SaveConnectionUseCase, TrustServer,
+    TrustServerUseCase,
+};
+use domains::remote_connections::infrastructure::adapters::known_hosts::FileServerIdentities;
+use domains::remote_connections::infrastructure::adapters::new_connection_id;
+use domains::remote_connections::infrastructure::adapters::persistence::JsonConnectionRepository;
+use domains::remote_connections::infrastructure::adapters::russh_session::RusshRemoteSession;
+use domains::remote_connections::infrastructure::adapters::system_dialog::TauriKeyFilePicker;
+use domains::remote_connections::infrastructure::adapters::system_keyring::SystemKeyringStore;
 use domains::settings::application::{
     LoadSettings, LoadSettingsUseCase, SaveSettings, SaveSettingsUseCase,
 };
@@ -62,10 +77,63 @@ pub fn run() {
     let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
         .try_init();
 
+    let config_folder = dirs::config_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("fithuner");
+
     let entry_writer = Arc::new(StdEntryWriter);
 
-    let list_directory: Arc<dyn ListDirectoryUseCase> =
-        Arc::new(ListDirectory::new(Arc::new(StdFileSystem)));
+    let server_identities = Arc::new(FileServerIdentities::new(
+        config_folder.join("known_hosts"),
+        dirs::home_dir().map(|home| home.join(".ssh").join("known_hosts")),
+    ));
+    let remote_sessions = Arc::new(
+        RusshRemoteSession::new(server_identities.clone())
+            .expect("the remote connection runtime could not start"),
+    );
+    let connection_repository = Arc::new(JsonConnectionRepository::new(
+        config_folder.join("connections.json"),
+    ));
+    let credential_store = Arc::new(SystemKeyringStore);
+    let pending_identities = Arc::new(PendingIdentities::default());
+
+    let remote_file_system = Arc::new(RemoteFileSystem::new(remote_sessions.clone()));
+    let list_directory: Arc<dyn ListDirectoryUseCase> = Arc::new(ListDirectory::new(Arc::new(
+        RoutingFileSystem::new(Arc::new(StdFileSystem), remote_file_system),
+    )));
+    let list_connections: Arc<dyn ListConnectionsUseCase> = Arc::new(ListConnections::new(
+        connection_repository.clone(),
+        remote_sessions.clone(),
+    ));
+    let save_connection: Arc<dyn SaveConnectionUseCase> = Arc::new(SaveConnection::new(
+        connection_repository.clone(),
+        credential_store.clone(),
+        remote_sessions.clone(),
+        pending_identities.clone(),
+        Box::new(new_connection_id),
+    ));
+    let remove_connection: Arc<dyn RemoveConnectionUseCase> = Arc::new(RemoveConnection::new(
+        connection_repository.clone(),
+        credential_store.clone(),
+        remote_sessions.clone(),
+        pending_identities.clone(),
+    ));
+    let connect_to_server: Arc<dyn ConnectToServerUseCase> = Arc::new(ConnectToServer::new(
+        connection_repository.clone(),
+        credential_store.clone(),
+        remote_sessions.clone(),
+        pending_identities.clone(),
+    ));
+    let trust_server: Arc<dyn TrustServerUseCase> = Arc::new(TrustServer::new(
+        connection_repository.clone(),
+        server_identities.clone(),
+        pending_identities,
+    ));
+    let forget_server_identity: Arc<dyn ForgetServerIdentityUseCase> = Arc::new(
+        ForgetServerIdentity::new(connection_repository, server_identities),
+    );
+    let disconnect_from_server: Arc<dyn DisconnectFromServerUseCase> =
+        Arc::new(DisconnectFromServer::new(remote_sessions.clone()));
     let list_places: Arc<dyn ListPlacesUseCase> =
         Arc::new(ListPlaces::new(Arc::new(OsPlacesProvider)));
     let open_entry: Arc<dyn OpenEntryUseCase> =
@@ -111,11 +179,9 @@ pub fn run() {
     let clear_cut_marker: Arc<dyn ClearCutMarkerUseCase> =
         Arc::new(ClearCutMarker::new(cut_marker));
 
-    let settings_path = dirs::config_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("fithuner")
-        .join("settings.json");
-    let settings_repository = Arc::new(JsonSettingsRepository::new(settings_path));
+    let settings_repository = Arc::new(JsonSettingsRepository::new(
+        config_folder.join("settings.json"),
+    ));
     let load_settings: Arc<dyn LoadSettingsUseCase> =
         Arc::new(LoadSettings::new(settings_repository.clone()));
     let save_settings: Arc<dyn SaveSettingsUseCase> =
@@ -175,6 +241,10 @@ pub fn run() {
             app.manage(check_for_update);
             app.manage(download_update);
             app.manage(install_update);
+            let key_file_picker = Arc::new(TauriKeyFilePicker::new(app.handle().clone()));
+            let pick_private_key_file: Arc<dyn PickPrivateKeyFileUseCase> =
+                Arc::new(PickPrivateKeyFile::new(key_file_picker));
+            app.manage(pick_private_key_file);
             app.manage(open_release_page);
             app.manage(Arc::new(DownloadInProgress::default()));
             Ok(())
@@ -203,10 +273,19 @@ pub fn run() {
         .manage(list_trash)
         .manage(restore_trashed_entries)
         .manage(purge_trashed_entries)
-        .manage(open_system_trash);
+        .manage(open_system_trash)
+        .manage(list_connections)
+        .manage(save_connection)
+        .manage(remove_connection)
+        .manage(connect_to_server)
+        .manage(trust_server)
+        .manage(forget_server_identity)
+        .manage(disconnect_from_server);
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
 
     builder
         .invoke_handler(::tauri::generate_handler![
@@ -241,7 +320,15 @@ pub fn run() {
             interface::tauri::trash_bin::commands::list_trash,
             interface::tauri::trash_bin::commands::restore_trashed_entries,
             interface::tauri::trash_bin::commands::purge_trashed_entries,
-            interface::tauri::trash_bin::commands::open_system_trash
+            interface::tauri::trash_bin::commands::open_system_trash,
+            interface::tauri::remote_connections::commands::list_connections,
+            interface::tauri::remote_connections::commands::pick_private_key_file,
+            interface::tauri::remote_connections::commands::save_connection,
+            interface::tauri::remote_connections::commands::remove_connection,
+            interface::tauri::remote_connections::commands::connect_to_server,
+            interface::tauri::remote_connections::commands::trust_server,
+            interface::tauri::remote_connections::commands::forget_server_identity,
+            interface::tauri::remote_connections::commands::disconnect_from_server
         ])
         .run(::tauri::generate_context!())
         .expect("error while running tauri application");
