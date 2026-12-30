@@ -69,12 +69,19 @@ pnpm tauri dev
 | `Alt+P` | Show or hide the preview panel |
 | Drag | Move to the folder under the pointer |
 | `Ctrl` + drag | Copy instead of move |
+| Drag out of the window | Drag the files to another application (copy by default, `Shift` offers move) |
 | `Esc` while dragging | Cancel the drag |
 
 ## Notes
 - Copied files go to the system clipboard, so you can paste them in other file managers. The "cut" state is only known to Fithuner: pasting cut files elsewhere copies them.
 - On Linux the clipboard works on X11 and Wayland. If the system clipboard is unavailable, Fithuner keeps the files in memory so copy and paste still work inside the app.
-- Dragging files out of Fithuner into other apps is not supported yet.
+- Dragging files out of Fithuner into other apps uses the operating system drag, see "Drag and drop". It has been tried on Linux (Wayland) only; Windows and macOS are untested.
+
+## Drag and drop
+- Inside Fithuner, drag files onto a folder, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
+- Keep dragging past the edge of the window to hand the files to the system: you can drop them on a browser, a chat, an editor or another file manager. By default the other application receives a copy, and holding `Shift` offers a move.
+- Files dropped into Fithuner from other applications are copied into the folder under the pointer, or into the current folder.
+- Dropping into another application is up to that application, so the result depends on it. If dragging out does not start, a message says so.
 
 ## Tabs and split view
 - Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.
