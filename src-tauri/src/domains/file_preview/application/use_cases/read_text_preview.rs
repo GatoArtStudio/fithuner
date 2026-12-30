@@ -1,10 +1,10 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use crate::domains::file_preview::application::ports::{PreviewSourcePort, ReadTextPreviewUseCase};
 use crate::domains::file_preview::domain::{
     BinaryContentDetector, FilePreviewError, TextDecoder, TextPreview,
 };
+use crate::domains::shared_kernel::location::Location;
 
 pub struct ReadTextPreview {
     source: Arc<dyn PreviewSourcePort>,
@@ -19,7 +19,7 @@ impl ReadTextPreview {
 impl ReadTextPreviewUseCase for ReadTextPreview {
     fn execute(
         &self,
-        path: &Path,
+        path: &Location,
         max_bytes: u64,
     ) -> Result<Option<TextPreview>, FilePreviewError> {
         let head = self.source.read_head(path, max_bytes)?;
@@ -38,12 +38,14 @@ impl ReadTextPreviewUseCase for ReadTextPreview {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::domains::file_preview::application::use_cases::fake_preview_source::FakePreviewSource;
 
     fn preview(content: &[u8], max_bytes: u64) -> Result<Option<TextPreview>, FilePreviewError> {
         ReadTextPreview::new(Arc::new(FakePreviewSource::with_file(content)))
-            .execute(Path::new("/file"), max_bytes)
+            .execute(&Location::from(PathBuf::from("/file")), max_bytes)
     }
 
     #[test]

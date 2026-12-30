@@ -1,13 +1,12 @@
-use std::path::{Path, PathBuf};
-
 use crate::domains::file_transfer::domain::FileTransferError;
+use crate::domains::shared_kernel::location::Location;
 
 pub struct DestinationGuard;
 
 impl DestinationGuard {
     pub fn ensure_not_inside_sources(
-        sources: &[PathBuf],
-        destination_directory: &Path,
+        sources: &[Location],
+        destination_directory: &Location,
     ) -> Result<(), FileTransferError> {
         let is_inside_a_source = sources
             .iter()
@@ -21,24 +20,35 @@ impl DestinationGuard {
         Ok(())
     }
 
-    pub fn is_already_in(source: &Path, destination_directory: &Path) -> bool {
-        source.parent() == Some(destination_directory)
+    pub fn is_already_in(source: &Location, destination_directory: &Location) -> bool {
+        source
+            .parent()
+            .is_some_and(|parent| parent == *destination_directory)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
-    fn paths(values: &[&str]) -> Vec<PathBuf> {
-        values.iter().map(PathBuf::from).collect()
+    fn locations(values: &[&str]) -> Vec<Location> {
+        values
+            .iter()
+            .map(|value| Location::from(PathBuf::from(value)))
+            .collect()
+    }
+
+    fn location(value: &str) -> Location {
+        Location::from(PathBuf::from(value))
     }
 
     #[test]
     fn rejects_a_destination_inside_a_source_folder() {
         let result = DestinationGuard::ensure_not_inside_sources(
-            &paths(&["/data/photos"]),
-            Path::new("/data/photos/2024"),
+            &locations(&["/data/photos"]),
+            &location("/data/photos/2024"),
         );
 
         assert!(matches!(
@@ -50,8 +60,8 @@ mod tests {
     #[test]
     fn rejects_the_source_folder_itself_as_destination() {
         let result = DestinationGuard::ensure_not_inside_sources(
-            &paths(&["/data/photos"]),
-            Path::new("/data/photos"),
+            &locations(&["/data/photos"]),
+            &location("/data/photos"),
         );
 
         assert!(result.is_err());
@@ -60,8 +70,8 @@ mod tests {
     #[test]
     fn accepts_sibling_folders_with_a_shared_name_prefix() {
         let result = DestinationGuard::ensure_not_inside_sources(
-            &paths(&["/data/photos"]),
-            Path::new("/data/photos-backup"),
+            &locations(&["/data/photos"]),
+            &location("/data/photos-backup"),
         );
 
         assert!(result.is_ok());
@@ -70,12 +80,12 @@ mod tests {
     #[test]
     fn detects_a_source_already_in_the_destination() {
         assert!(DestinationGuard::is_already_in(
-            Path::new("/data/a.txt"),
-            Path::new("/data")
+            &location("/data/a.txt"),
+            &location("/data")
         ));
         assert!(!DestinationGuard::is_already_in(
-            Path::new("/data/sub/a.txt"),
-            Path::new("/data")
+            &location("/data/sub/a.txt"),
+            &location("/data")
         ));
     }
 }

@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryMove {
-    pub from: PathBuf,
-    pub to: PathBuf,
+    pub from: Location,
+    pub to: Location,
 }

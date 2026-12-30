@@ -13,10 +13,10 @@ impl MoveEntries {
     }
 
     fn move_one(&self, entry: &EntryMove) -> Result<(), FileOperationError> {
-        if !self.writer.entry_exists(&entry.from) {
+        if !self.writer.entry_exists(&entry.from)? {
             return Err(FileOperationError::NotFound);
         }
-        if self.writer.entry_exists(&entry.to) {
+        if self.writer.entry_exists(&entry.to)? {
             return Err(FileOperationError::AlreadyExists);
         }
         self.writer.rename(&entry.from, &entry.to)
@@ -42,11 +42,16 @@ mod tests {
 
     use super::*;
     use crate::domains::file_operations::application::use_cases::fake_ports::InMemoryEntries;
+    use crate::domains::shared_kernel::location::Location;
+
+    fn local(path: &str) -> Location {
+        Location::from(PathBuf::from(path))
+    }
 
     fn entry_move(from: &str, to: &str) -> EntryMove {
         EntryMove {
-            from: PathBuf::from(from),
-            to: PathBuf::from(to),
+            from: local(from),
+            to: local(to),
         }
     }
 
@@ -61,7 +66,7 @@ mod tests {
 
         assert_eq!(
             outcome.succeeded,
-            vec![PathBuf::from("/b/one.txt"), PathBuf::from("/a/renamed.txt")]
+            vec![local("/b/one.txt"), local("/a/renamed.txt")]
         );
         assert!(entries.contains("/b/one.txt") && entries.contains("/a/renamed.txt"));
         assert!(!entries.contains("/a/one.txt") && !entries.contains("/a/two.txt"));
@@ -76,10 +81,7 @@ mod tests {
 
         assert_eq!(
             outcome.failed,
-            vec![(
-                PathBuf::from("/a/one.txt"),
-                FileOperationError::AlreadyExists
-            )]
+            vec![(local("/a/one.txt"), FileOperationError::AlreadyExists)]
         );
         assert!(entries.contains("/a/one.txt"));
     }
@@ -95,8 +97,8 @@ mod tests {
 
         assert_eq!(
             outcome.failed,
-            vec![(PathBuf::from("/a/gone.txt"), FileOperationError::NotFound)]
+            vec![(local("/a/gone.txt"), FileOperationError::NotFound)]
         );
-        assert_eq!(outcome.succeeded, vec![PathBuf::from("/b/two.txt")]);
+        assert_eq!(outcome.succeeded, vec![local("/b/two.txt")]);
     }
 }

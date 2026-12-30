@@ -1,4 +1,3 @@
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domains::file_transfer::application::ports::{
@@ -11,6 +10,7 @@ use crate::domains::file_transfer::domain::{
     CancellationToken, DestinationGuard, EntryKind, FileTransferError, TransferOutcome,
     TransferRequest,
 };
+use crate::domains::shared_kernel::location::Location;
 
 pub struct TransferEntries {
     file_system: Arc<dyn TransferFileSystemPort>,
@@ -21,11 +21,11 @@ impl TransferEntries {
         Self { file_system }
     }
 
-    fn canonical_source(&self, source: &Path) -> Result<PathBuf, FileTransferError> {
+    fn canonical_source(&self, source: &Location) -> Result<Location, FileTransferError> {
         let (Some(parent), Some(name)) = (source.parent(), source.file_name()) else {
             return Err(FileTransferError::NotFound);
         };
-        Ok(self.file_system.canonicalize(parent)?.join(name))
+        Ok(self.file_system.canonicalize(&parent)?.join(name)?)
     }
 }
 
@@ -72,6 +72,7 @@ impl TransferEntriesUseCase for TransferEntries {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
+    use std::path::PathBuf;
     use std::sync::Mutex;
 
     use super::*;
@@ -161,14 +162,18 @@ mod tests {
     ) -> Result<TransferOutcome, FileTransferError> {
         TransferEntries::new(file_system.clone()).execute(
             TransferRequest {
-                sources: sources.iter().map(PathBuf::from).collect(),
-                destination_directory: PathBuf::from(destination),
+                sources: sources.iter().map(|source| local(source)).collect(),
+                destination_directory: local(destination),
                 mode,
             },
             progress,
             resolver,
             cancellation,
         )
+    }
+
+    fn local(path: &str) -> Location {
+        Location::from(PathBuf::from(path))
     }
 
     fn fixture() -> Arc<FakeTransferFileSystem> {
@@ -262,7 +267,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(file_system.file_size("/dest/a.txt"), Some(5));
-        assert_eq!(outcome.skipped, vec![PathBuf::from("/src/a.txt")]);
+        assert_eq!(outcome.skipped, vec![local("/src/a.txt")]);
     }
 
     #[test]
@@ -511,7 +516,7 @@ mod tests {
         assert_eq!(
             outcome.failed,
             vec![(
-                PathBuf::from("/src/locked.txt"),
+                local("/src/locked.txt"),
                 FileTransferError::PermissionDenied
             )]
         );
@@ -523,8 +528,8 @@ mod tests {
             .iter()
             .map(|entry| {
                 (
-                    entry.from.to_string_lossy().replace('\\', "/"),
-                    entry.to.to_string_lossy().replace('\\', "/"),
+                    entry.from.to_string().replace('\\', "/"),
+                    entry.to.to_string().replace('\\', "/"),
                 )
             })
             .collect()

@@ -1,10 +1,10 @@
-use std::path::Path;
 use std::sync::Mutex;
 
 use crate::domains::file_preview::application::ports::PreviewSourcePort;
 use crate::domains::file_preview::domain::{
     FileHead, FilePreviewError, FolderSummary, FolderWalkLimits,
 };
+use crate::domains::shared_kernel::location::Location;
 
 pub struct FakePreviewSource {
     content: Vec<u8>,
@@ -31,7 +31,7 @@ impl FakePreviewSource {
 }
 
 impl PreviewSourcePort for FakePreviewSource {
-    fn read_head(&self, _path: &Path, limit_bytes: u64) -> Result<FileHead, FilePreviewError> {
+    fn read_head(&self, _path: &Location, limit_bytes: u64) -> Result<FileHead, FilePreviewError> {
         let length = self.content.len().min(limit_bytes as usize);
         Ok(FileHead {
             bytes: self.content[..length].to_vec(),
@@ -41,7 +41,7 @@ impl PreviewSourcePort for FakePreviewSource {
 
     fn walk_folder(
         &self,
-        _path: &Path,
+        _path: &Location,
         limits: &FolderWalkLimits,
     ) -> Result<FolderSummary, FilePreviewError> {
         self.requested_limits.lock().unwrap().push(*limits);

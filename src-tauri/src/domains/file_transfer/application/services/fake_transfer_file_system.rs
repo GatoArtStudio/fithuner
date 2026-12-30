@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use crate::domains::file_transfer::application::ports::TransferFileSystemPort;
 use crate::domains::file_transfer::domain::{EntryInfo, EntryKind, FileTransferError};
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Node {
@@ -66,9 +67,13 @@ impl FakeTransferFileSystem {
     }
 }
 
+fn local_path(location: &Location) -> Result<&Path, FileTransferError> {
+    location.as_local().ok_or(FileTransferError::NotFound)
+}
+
 impl TransferFileSystemPort for FakeTransferFileSystem {
-    fn entry_info(&self, path: &Path) -> Result<EntryInfo, FileTransferError> {
-        match self.nodes.lock().unwrap().get(path) {
+    fn entry_info(&self, location: &Location) -> Result<EntryInfo, FileTransferError> {
+        match self.nodes.lock().unwrap().get(local_path(location)?) {
             Some(Node::File { size }) => Ok(EntryInfo {
                 kind: EntryKind::File,
                 size_in_bytes: *size,
@@ -88,11 +93,12 @@ impl TransferFileSystemPort for FakeTransferFileSystem {
         }
     }
 
-    fn exists(&self, path: &Path) -> bool {
-        self.nodes.lock().unwrap().contains_key(path)
+    fn exists(&self, path: &Location) -> Result<bool, FileTransferError> {
+        Ok(self.nodes.lock().unwrap().contains_key(local_path(path)?))
     }
 
-    fn read_children(&self, directory: &Path) -> Result<Vec<PathBuf>, FileTransferError> {
+    fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError> {
+        let directory = local_path(directory)?;
         Ok(self
             .nodes
             .lock()
@@ -100,30 +106,32 @@ impl TransferFileSystemPort for FakeTransferFileSystem {
             .keys()
             .filter(|path| path.parent() == Some(directory))
             .cloned()
+            .map(Location::from)
             .collect())
     }
 
-    fn canonicalize(&self, path: &Path) -> Result<PathBuf, FileTransferError> {
-        if self.exists(path) {
-            Ok(path.to_path_buf())
+    fn canonicalize(&self, path: &Location) -> Result<Location, FileTransferError> {
+        if self.exists(path)? {
+            Ok(path.clone())
         } else {
             Err(FileTransferError::NotFound)
         }
     }
 
-    fn create_directory(&self, path: &Path) -> Result<(), FileTransferError> {
+    fn create_directory(&self, path: &Location) -> Result<(), FileTransferError> {
         self.nodes
             .lock()
             .unwrap()
-            .entry(path.to_path_buf())
+            .entry(local_path(path)?.to_path_buf())
             .or_insert(Node::Directory);
         Ok(())
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FileTransferError> {
+    fn rename(&self, from: &Location, to: &Location) -> Result<(), FileTransferError> {
         if self.crosses_devices {
             return Err(FileTransferError::CrossesDevices);
         }
+        let (from, to) = (local_path(from)?, local_path(to)?);
         let mut nodes = self.nodes.lock().unwrap();
         let moved: Vec<PathBuf> = nodes
             .keys()
@@ -138,7 +146,8 @@ impl TransferFileSystemPort for FakeTransferFileSystem {
         Ok(())
     }
 
-    fn remove_entry(&self, path: &Path) -> Result<(), FileTransferError> {
+    fn remove_entry(&self, path: &Location) -> Result<(), FileTransferError> {
+        let path = local_path(path)?;
         self.nodes
             .lock()
             .unwrap()
@@ -146,20 +155,21 @@ impl TransferFileSystemPort for FakeTransferFileSystem {
         Ok(())
     }
 
-    fn copy_symlink(&self, _source: &Path, target: &Path) -> Result<(), FileTransferError> {
+    fn copy_symlink(&self, _source: &Location, target: &Location) -> Result<(), FileTransferError> {
         self.nodes
             .lock()
             .unwrap()
-            .insert(target.to_path_buf(), Node::Symlink);
+            .insert(local_path(target)?.to_path_buf(), Node::Symlink);
         Ok(())
     }
 
     fn copy_file(
         &self,
-        source: &Path,
-        target: &Path,
+        source: &Location,
+        target: &Location,
         on_chunk: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), FileTransferError> {
+        let (source, target) = (local_path(source)?, local_path(target)?);
         if self.unreadable.lock().unwrap().contains(source) {
             return Err(FileTransferError::PermissionDenied);
         }
