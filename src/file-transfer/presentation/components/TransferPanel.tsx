@@ -49,7 +49,7 @@ function TransferRow({ transfer, nowMillis }: { transfer: ActiveTransfer; nowMil
         <span className={styles.currentFile}>{progress ? fileNameOf(progress.currentPath) : "Preparing…"}</span>
         <span>
           {percent}%
-          {remainingSeconds !== null && ` · ${formatDuration(remainingSeconds)} left`}
+          {remainingSeconds !== null && ` (${formatDuration(remainingSeconds)} left)`}
         </span>
       </div>
     </li>

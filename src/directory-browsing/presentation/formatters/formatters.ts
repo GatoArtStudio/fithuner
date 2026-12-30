@@ -19,3 +19,16 @@ const modifiedFormatter = new Intl.DateTimeFormat("en", {
 export function formatModifiedDate(modifiedAtMillis: number | null): string {
   return modifiedAtMillis === null ? "—" : modifiedFormatter.format(modifiedAtMillis);
 }
+
+interface SizeAndDateEntry {
+  kind: string;
+  sizeInBytes: number;
+  modifiedAtMillis: number | null;
+}
+
+export function formatSizeAndDate(entry: SizeAndDateEntry): string {
+  const parts: string[] = [];
+  if (entry.kind === "file") parts.push(formatFileSize(entry.sizeInBytes));
+  if (entry.modifiedAtMillis !== null) parts.push(formatModifiedDate(entry.modifiedAtMillis));
+  return parts.length === 0 ? formatModifiedDate(null) : parts.join(", ");
+}
