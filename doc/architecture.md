@@ -16,7 +16,7 @@ One folder per feature (browsing, navigation, workspace with tabs and panes, und
 - The tab layout is saved in the webview's local storage; settings are saved in `settings.json` in the OS config folder.
 
 ## Locations
-The backend names files and folders with `Location` (`domains/shared_kernel/location`): a local path, or an absolute path on a saved connection. The window sees text: local paths as they are, and remote ones as `remote://<connection id>/<path>`. Commands parse that text, and the shared path rules of the frontend live in `src/shared/locations`. Remote folders cannot be opened yet: every command rejects them.
+The backend names files and folders with `Location` (`domains/shared_kernel/location`): a local path, or an absolute path on a saved connection. The window sees text: local paths as they are, and remote ones as `remote://<connection id>/<path>`. Commands parse that text, and the shared path rules of the frontend live in `src/shared/locations`. `RoutingFileSystem` sends each listing to the disk or to the server session. The other commands (file operations, transfers, preview, search, watching) still reject remote locations.
 
 ## Checks
 See the commands in the README and in `AGENTS.md`. CI runs them on Linux, Windows and macOS.
