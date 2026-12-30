@@ -8,6 +8,7 @@ import { createUpdatesStore, tauriUpdatesGateway } from "../app-updates";
 import { createCommandPaletteStore } from "../command-palette";
 import { tauriSearchGateway } from "../folder-search";
 import { tauriFolderWatchGateway } from "../folder-watching";
+import { tauriNativeDragGateway } from "../native-drag";
 import { createFileClipboardStore, tauriFileClipboardGateway } from "../file-clipboard";
 import { createFileOperationsStore, tauriFileOperationsGateway } from "../file-operations";
 import { createFileTransferStore, isMoveWithinSameFolder, isValidDropTarget, tauriFileTransferGateway } from "../file-transfer";
@@ -107,6 +108,12 @@ export function composeApplication() {
         mode: isCopy ? "copy" : "move",
       });
     },
+    onLeaveWindow: ({ paths, mode }: { paths: string[]; mode: "copy" | "move" }) => {
+      tauriNativeDragGateway.start(paths, mode).catch((failure: unknown) => {
+        const reason = typeof failure === "object" && failure !== null && "message" in failure ? String(failure.message) : null;
+        toastStore.getState().push(reason ?? "Could not drag the files out of Fithuner", "error");
+      });
+    },
   };
 
   async function connectBackendEvents() {
@@ -115,6 +122,7 @@ export function composeApplication() {
       tauriFileTransferGateway.subscribeToExternalDrags(fileTransferStore.getState().handleExternalDrag),
       tauriUpdatesGateway.subscribeToDownload(updatesStore.getState().handleDownloadEvent),
       tauriFolderWatchGateway.subscribe(folderWatching.handleFolderChanged),
+      tauriNativeDragGateway.subscribeToFinished(() => void refreshAllSessions()),
       tauriSearchGateway.subscribe((event) => {
         for (const session of Object.values(workspaceStore.getState().sessions)) {
           session.searchStore.getState().handleEvent(event);

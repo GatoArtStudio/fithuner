@@ -9,18 +9,24 @@ function pointer(type: string, clientX: number, clientY: number, init: MouseEven
   window.dispatchEvent(new MouseEvent(type, { clientX, clientY, ...init }));
 }
 
-function setup(canDrop = () => true) {
+function setup(canDrop = () => true, withLeaveHandler = false) {
   const store = createDragSessionStore();
   const onDrop = vi.fn();
+  const onLeaveWindow = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <DragAndDropProvider store={store} canDrop={canDrop} onDrop={onDrop}>
+    <DragAndDropProvider
+      store={store}
+      canDrop={canDrop}
+      onDrop={onDrop}
+      onLeaveWindow={withLeaveHandler ? onLeaveWindow : undefined}
+    >
       {children}
     </DragAndDropProvider>
   );
   const { result } = renderHook(() => useDragSource(), { wrapper });
   document.body.innerHTML = '<div id="folder" data-drop-path="/docs"></div>';
   document.elementFromPoint = vi.fn(() => document.getElementById("folder"));
-  return { store, onDrop, beginDrag: result.current };
+  return { store, onDrop, onLeaveWindow, beginDrag: result.current };
 }
 
 const payload = { paths: ["/a.txt"], label: "a.txt" };
@@ -107,5 +113,84 @@ describe("useDragSource", () => {
     });
 
     expect(store.getState().session).toBeNull();
+  });
+
+  describe("leaving the window", () => {
+    const outside = () => window.innerWidth + 50;
+
+    it("hands the drag over to the system once, as a copy, and ends the in-app drag without dropping", () => {
+      const { store, onDrop, onLeaveWindow, beginDrag } = setup(() => true, true);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", outside(), 40);
+        pointer("pointermove", outside() + 10, 40);
+        pointer("pointerup", outside(), 40);
+      });
+
+      expect(onLeaveWindow).toHaveBeenCalledTimes(1);
+      expect(onLeaveWindow).toHaveBeenCalledWith({ paths: ["/a.txt"], mode: "copy" });
+      expect(store.getState().session).toBeNull();
+      expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it("offers a move while Shift is held", () => {
+      const { onLeaveWindow, beginDrag } = setup(() => true, true);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", -5, 40, { shiftKey: true });
+      });
+
+      expect(onLeaveWindow).toHaveBeenCalledWith({ paths: ["/a.txt"], mode: "move" });
+    });
+
+    it("also hands over when the document reports that the pointer left", () => {
+      const { onLeaveWindow, beginDrag } = setup(() => true, true);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        document.documentElement.dispatchEvent(new MouseEvent("mouseleave"));
+        document.documentElement.dispatchEvent(new MouseEvent("mouseleave"));
+      });
+
+      expect(onLeaveWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it("does nothing before the drag has started or after it was cancelled", () => {
+      const { onLeaveWindow, beginDrag } = setup(() => true, true);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 2, 1);
+        document.documentElement.dispatchEvent(new MouseEvent("mouseleave"));
+      });
+      expect(onLeaveWindow).not.toHaveBeenCalled();
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        pointer("pointermove", outside(), 40);
+        document.documentElement.dispatchEvent(new MouseEvent("mouseleave"));
+      });
+      expect(onLeaveWindow).not.toHaveBeenCalled();
+    });
+
+    it("keeps working as before when no handler is configured", () => {
+      const { store, beginDrag } = setup();
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", outside(), 40);
+      });
+
+      expect(store.getState().session).not.toBeNull();
+      act(() => pointer("pointerup", outside(), 40));
+      expect(store.getState().session).toBeNull();
+    });
   });
 });
