@@ -1,2 +1,3 @@
 - [Architecture](architecture.md): modules, layout and dependency rules.
+- [Sidebar](sidebar.md): places and pinned folders.
 - [Drag and drop](drag-and-drop.md): inside the window and to other applications.

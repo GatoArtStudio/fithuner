@@ -2,13 +2,20 @@ import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
 import { fileNameOf, type FileOperationsStore } from "../file-operations";
 import type { PreviewStore } from "../file-preview";
-import { selectCanGoBack, selectCanGoForward, type PlacesStore } from "../navigation";
+import {
+  isPinned,
+  pinnedFolderLabel,
+  selectCanGoBack,
+  selectCanGoForward,
+  type PlacesStore,
+} from "../navigation";
 import type { SettingsStore } from "../settings";
 import type { UpdatesStore } from "../app-updates";
 import type { FileTransferStore } from "../file-transfer";
 import type { WorkspaceStore } from "../workspace";
 import { selectRedoLabel, selectUndoLabel, type UndoStore } from "../undo-history";
 import type { BrowsingSession } from "./browsing-session";
+import { pinFolderInSettings, unpinFolderInSettings } from "./pinned-folders-actions";
 import { command } from "./palette-command";
 import { buildWorkspaceCommands } from "./palette-workspace-commands";
 
@@ -16,6 +23,7 @@ export type PaletteSession = Pick<BrowsingSession, "directoryBrowsingStore" | "n
 
 export interface PaletteStores {
   activeSession: () => PaletteSession;
+  notify: (message: string) => void;
   placesStore: PlacesStore;
   fileOperationsStore: FileOperationsStore;
   fileClipboardStore: FileClipboardStore;
@@ -29,6 +37,17 @@ export interface PaletteStores {
 
 const RECENT_FOLDERS_LIMIT = 10;
 
+function buildPinCommand(stores: PaletteStores, folderPath: string | undefined, pinnedFolders: string[]): PaletteItem | null {
+  if (folderPath === undefined) return null;
+  const pinned = isPinned(pinnedFolders, folderPath);
+  return command(
+    pinned ? "unpin-folder" : "pin-folder",
+    pinned ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar",
+    () => (pinned ? unpinFolderInSettings(stores, folderPath) : pinFolderInSettings(stores, folderPath)),
+    { keywords: ["favorite", "bookmark", "sidebar"] },
+  );
+}
+
 function buildCommands(stores: PaletteStores): PaletteItem[] {
   const session = stores.activeSession();
   const directory = session.directoryBrowsingStore.getState();
@@ -38,6 +57,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   const isSearchOpen = session.searchStore.getState().isOpen;
   const hasSelection = directory.selectedPaths.length > 0 && !isSearchOpen;
   const { fileOperationsStore, fileClipboardStore, undoStore } = stores;
+  const pinnedFolders = settings.settings.sidebar.pinnedFolders;
   const undoLabel = selectUndoLabel(undoStore.getState());
   const redoLabel = selectRedoLabel(undoStore.getState());
 
@@ -130,6 +150,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       shortcut: "Ctrl+F",
       keywords: ["find"],
     }),
+    buildPinCommand(stores, directory.listing?.path, pinnedFolders),
     command("settings", "Open settings", () => settings.openSettings(), { shortcut: "Ctrl+,", keywords: ["preferences", "options"] }),
     command(
       "updates",
@@ -149,8 +170,10 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
   const session = stores.activeSession();
   const { history } = session.navigationStore.getState();
   const { places } = stores.placesStore.getState();
+  const pinnedFolders = stores.settingsStore.getState().settings.sidebar.pinnedFolders;
   const navigateTo = (path: string) => () => void session.navigationStore.getState().navigateTo(path);
   const currentPath = session.directoryBrowsingStore.getState().listing?.path;
+  const placePaths = new Set(places.map((place) => place.path));
 
   const placeItems: PaletteItem[] = places.map((place) => ({
     id: `place:${place.path}`,
@@ -161,7 +184,18 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     run: navigateTo(place.path),
   }));
 
-  const knownPaths = new Set([...places.map((place) => place.path), currentPath]);
+  const pinnedItems: PaletteItem[] = pinnedFolders
+    .filter((path) => !placePaths.has(path))
+    .map((path) => ({
+      id: `pinned:${path}`,
+      title: `Go to ${pinnedFolderLabel(path)}`,
+      subtitle: path,
+      group: "places",
+      keywords: [path],
+      run: navigateTo(path),
+    }));
+
+  const knownPaths = new Set([...placePaths, ...pinnedFolders, currentPath]);
   const recentPaths = [...new Set([...history.paths].reverse())]
     .filter((path) => !knownPaths.has(path))
     .slice(0, RECENT_FOLDERS_LIMIT);
@@ -174,7 +208,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     run: navigateTo(path),
   }));
 
-  return [...placeItems, ...recentItems];
+  return [...placeItems, ...pinnedItems, ...recentItems];
 }
 
 function buildTypedTextItems(stores: PaletteStores, query: string): PaletteItem[] {

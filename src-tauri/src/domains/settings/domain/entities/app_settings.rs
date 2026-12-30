@@ -1,5 +1,5 @@
 use crate::domains::settings::domain::{
-    AppearanceSettings, BrowsingSettings, PreviewSettings, UpdateSettings,
+    AppearanceSettings, BrowsingSettings, PreviewSettings, SidebarSettings, UpdateSettings,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -7,6 +7,7 @@ pub struct AppSettings {
     pub appearance: AppearanceSettings,
     pub browsing: BrowsingSettings,
     pub preview: PreviewSettings,
+    pub sidebar: SidebarSettings,
     pub updates: UpdateSettings,
 }
 

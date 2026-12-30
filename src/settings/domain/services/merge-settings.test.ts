@@ -37,6 +37,20 @@ describe("mergeSettings", () => {
     expect(merged.preview).toEqual(DEFAULT_SETTINGS.preview);
   });
 
+  it("replaces the pinned folders as a whole", () => {
+    const withFolders = mergeSettings(DEFAULT_SETTINGS, { sidebar: { pinnedFolders: ["/a", "/b"] } });
+    const reordered = mergeSettings(withFolders, { sidebar: { pinnedFolders: ["/b"] } });
+
+    expect(reordered.sidebar.pinnedFolders).toEqual(["/b"]);
+    expect(withFolders.sidebar.pinnedFolders).toEqual(["/a", "/b"]);
+  });
+
+  it("keeps the default sidebar settings when a patch has none", () => {
+    const merged = mergeSettings(DEFAULT_SETTINGS, { browsing: { showHiddenFiles: true } });
+
+    expect(merged.sidebar).toEqual({ pinnedFolders: [] });
+  });
+
   it("keeps updates off by default except for the startup check", () => {
     expect(DEFAULT_SETTINGS.updates).toEqual({ checkOnStartup: true, autoDownload: false });
   });

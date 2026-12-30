@@ -1,4 +1,5 @@
 use super::preview_mapper::{preview_to_domain, preview_to_model};
+use super::sidebar_mapper::{sidebar_to_domain, sidebar_to_model};
 use crate::domains::settings::domain::{
     AppSettings, AppearanceSettings, BrowsingSettings, ThemePreference, UpdateSettings,
 };
@@ -25,6 +26,7 @@ pub fn to_model(settings: &AppSettings) -> SettingsModel {
             watch_folders: settings.browsing.watch_folders,
         },
         preview: preview_to_model(&settings.preview),
+        sidebar: sidebar_to_model(&settings.sidebar),
         updates: UpdatesModel {
             check_on_startup: settings.updates.check_on_startup,
             auto_download: settings.updates.auto_download,
@@ -48,6 +50,7 @@ pub fn to_domain(model: SettingsModel) -> AppSettings {
             watch_folders: model.browsing.watch_folders,
         },
         preview: preview_to_domain(model.preview),
+        sidebar: sidebar_to_domain(model.sidebar),
         updates: UpdateSettings {
             check_on_startup: model.updates.check_on_startup,
             auto_download: model.updates.auto_download,
@@ -58,7 +61,7 @@ pub fn to_domain(model: SettingsModel) -> AppSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domains::settings::domain::PreviewSettings;
+    use crate::domains::settings::domain::{PreviewSettings, SidebarSettings};
 
     #[test]
     fn round_trips_every_setting() {
@@ -76,6 +79,7 @@ mod tests {
                 quick_look_enabled: false,
                 ..PreviewSettings::default()
             },
+            sidebar: SidebarSettings::new([std::env::temp_dir().join("projects")]),
             updates: UpdateSettings {
                 check_on_startup: false,
                 auto_download: true,
@@ -83,6 +87,29 @@ mod tests {
         };
 
         assert_eq!(to_domain(to_model(&settings)), settings);
+    }
+
+    #[test]
+    fn keeps_the_order_of_saved_pinned_folders() {
+        let folders = vec![
+            std::env::temp_dir().join("zeta"),
+            std::env::temp_dir().join("alpha"),
+        ];
+        let settings = AppSettings {
+            sidebar: SidebarSettings::new(folders.clone()),
+            ..AppSettings::default()
+        };
+
+        let restored = to_domain(to_model(&settings));
+
+        assert_eq!(restored.sidebar.pinned_folders(), folders);
+    }
+
+    #[test]
+    fn loads_an_empty_sidebar_when_the_section_is_missing() {
+        let model: SettingsModel = serde_json::from_str(r#"{ "schemaVersion": 1 }"#).unwrap();
+
+        assert!(to_domain(model).sidebar.pinned_folders().is_empty());
     }
 
     #[test]
