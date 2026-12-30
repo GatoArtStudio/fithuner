@@ -11,6 +11,7 @@ import { JsonPreview } from "./providers/JsonPreview";
 import { MediaPreview } from "./providers/MediaPreview";
 import type { PreviewVariant, ProviderProps } from "./providers/ProviderProps";
 import { TextPreview } from "./providers/TextPreview";
+import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { PreviewAction, PreviewLoading, PreviewMessage } from "./PreviewStates";
 
 const MarkdownPreview = lazy(() => import("./providers/MarkdownPreview"));
@@ -113,5 +114,12 @@ export function PreviewBody({ target, variant, onOpenExternally }: PreviewBodyPr
   }
 
   const kind = decision.type === "render" ? decision.kind : decision.kind;
-  return renderProvider(kind, { target, variant, onOpenExternally });
+  return (
+    <PreviewErrorBoundary
+      key={target.path}
+      fallback={<PreviewMessage title="This preview could not be displayed" actions={openAction} />}
+    >
+      {renderProvider(kind, { target, variant, onOpenExternally })}
+    </PreviewErrorBoundary>
+  );
 }
