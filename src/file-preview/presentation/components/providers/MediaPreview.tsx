@@ -1,7 +1,7 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { formatFileSize } from "../../../../directory-browsing";
 import { usePreviewGateway } from "../../context/PreviewContext";
-import { usePreviewResource } from "../../hooks/usePreviewResource";
+import { useMediaMemoryCopy } from "../../hooks/useMediaMemoryCopy";
 import { describeMediaError } from "../../rendering/describe-media-error";
 import {
   isAssetStreamingUnsupported,
@@ -12,6 +12,8 @@ import type { ProviderProps } from "./ProviderProps";
 import styles from "./MediaPreview.module.css";
 
 export const MEDIA_MEMORY_FALLBACK_LIMIT_BYTES = 256 * 1024 * 1024;
+/** A memory player that errors is replaced with a fresh element this many times before the failure is shown. */
+const MAX_MEMORY_PLAYER_RETRIES = 1;
 
 interface MediaPreviewProps extends ProviderProps {
   media: "audio" | "video";
@@ -26,24 +28,20 @@ export function MediaPreview({ target, media, onOpenExternally }: MediaPreviewPr
   const [source, setSource] = useState<"asset" | "memory">(
     isAssetStreamingUnsupported() && canUseMemoryFallback ? "memory" : "asset",
   );
+  const [playerAttempt, setPlayerAttempt] = useState(0);
   const [failureDetail, setFailureDetail] = useState<string | null>(null);
 
-  const memoryCopy = usePreviewResource(source === "memory" ? `media-memory:${target.path}` : null, async () => {
-    const response = await fetch(assetUrl);
-    if (!response.ok) throw new Error(`The file could not be read (HTTP ${response.status})`);
-    return URL.createObjectURL(await response.blob());
-  });
-  const memoryUrl = memoryCopy.status === "ready" ? memoryCopy.data : null;
-
-  useEffect(() => {
-    if (memoryUrl === null) return;
-    return () => URL.revokeObjectURL(memoryUrl);
-  }, [memoryUrl]);
+  const memoryCopy = useMediaMemoryCopy(isPlayerShown && source === "memory" ? assetUrl : null);
+  const memoryUrl = memoryCopy.status === "ready" ? memoryCopy.url : null;
 
   function handleError(event: SyntheticEvent<HTMLMediaElement>) {
     if (source === "asset" && canUseMemoryFallback) {
       markAssetStreamingUnsupported();
       setSource("memory");
+      return;
+    }
+    if (source === "memory" && playerAttempt < MAX_MEMORY_PLAYER_RETRIES) {
+      setPlayerAttempt(playerAttempt + 1);
       return;
     }
     setFailureDetail(describeMediaError(event.currentTarget.error));
@@ -95,11 +93,11 @@ export function MediaPreview({ target, media, onOpenExternally }: MediaPreviewPr
   return (
     <div className={styles.frame}>
       {media === "video" ? (
-        <video className={styles.video} {...playerProps} />
+        <video key={playerAttempt} className={styles.video} {...playerProps} />
       ) : (
         <>
           <p className={styles.audioName}>{target.name}</p>
-          <audio className={styles.audio} {...playerProps} />
+          <audio key={playerAttempt} className={styles.audio} {...playerProps} />
         </>
       )}
     </div>
