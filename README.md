@@ -143,10 +143,10 @@ Settings are saved as JSON in your OS config folder (`~/.config/fithuner/setting
 - Updates are signed and verified before they are installed. Self-updating works for AppImage (Linux), the Windows installers and the macOS app. Other installs (for example a distro package) show **Open release page** instead.
 
 ## Releasing
-1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` (the release workflow checks that they match the tag).
+1. Bump the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json` (the release workflow checks that they match the tag), and write the release notes in `doc/releases/v<version>.md`. The app shows them in Settings > Updates; the workflow stops if the file is missing.
 2. Merge to `main`, then push a tag such as `v0.2.0`.
 3. The `Release` workflow builds Linux, Windows and macOS installers, signs the update artifacts and creates a **draft** release with `latest.json`.
-4. Edit the release notes (they are shown inside the app) and **publish** the draft. Until it is published, `latest.json` is not public and apps cannot see the update.
+4. Check the draft and **publish** it. Editing the notes on GitHub does not change the ones the app shows, which come from `latest.json`. Until it is published, `latest.json` is not public and apps cannot see the update.
 - Signing needs the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The matching public key lives in `src-tauri/tauri.conf.json`. A local `pnpm tauri build` also needs `TAURI_SIGNING_PRIVATE_KEY` because the update artifacts are signed.
 - To test updates locally, debug builds accept `FITHUNER_UPDATE_ENDPOINT` (a URL to a `latest.json`) and `FITHUNER_UPDATE_PUBKEY` (the public key that signed the artifact).
 

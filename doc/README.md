@@ -1,3 +1,4 @@
 - [Architecture](architecture.md): modules, layout and dependency rules.
 - [Sidebar](sidebar.md): places, pinned folders and the trash.
 - [Drag and drop](drag-and-drop.md): inside the window and to other applications.
+- [Release notes](releases/): one file per version, shown inside the app when it updates.
