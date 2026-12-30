@@ -20,6 +20,7 @@ import {
 } from "../folder-search";
 import { Breadcrumbs, NavigationControls, useHistoryMouseButtons, useNavigation } from "../navigation";
 import { SplitToggleButton, TabBar, useWorkspace } from "../workspace";
+import { TrashView, useTrash, useTrashView } from "../trash-bin";
 import type { BrowsingSession } from "./browsing-session";
 import { SessionProviders } from "./SessionProviders";
 import { TabTitle } from "./TabTitle";
@@ -46,6 +47,8 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
   const { isQuickLookEnabled } = usePreviewLayout();
   const resultsRef = useRef<SearchResultsHandle>(null);
   const historyMouseButtons = useHistoryMouseButtons(isSearchOpen);
+  const isTrashOpen = useTrashView((state) => state.isOpen);
+  const reloadTrash = useTrash((state) => state.load);
 
   function parentFolderOf(match: SearchMatch): string {
     return match.path.slice(0, match.path.length - match.name.length).replace(/[\\/]$/, "") || "/";
@@ -75,6 +78,7 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
       className={styles.pane}
       aria-label="Folder pane"
       data-active={isActive}
+      data-drop-blocked={isTrashOpen ? "true" : undefined}
       onMouseDownCapture={() => activatePane(paneId)}
       onFocusCapture={() => activatePane(paneId)}
       {...historyMouseButtons}
@@ -85,11 +89,15 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
         renderTitle={(tab) => <TabTitle sessionId={tab.sessionId} />}
       />
       <header className={styles.toolbar}>
-        <NavigationControls />
-        <Breadcrumbs />
-        <ShowHiddenToggle />
-        <SearchToggleButton />
-        <PreviewToggleButton />
+        <NavigationControls onRefresh={isTrashOpen ? () => void reloadTrash() : undefined} />
+        {isTrashOpen ? <span className={styles.trashTitle}>Trash</span> : <Breadcrumbs />}
+        {!isTrashOpen && (
+          <>
+            <ShowHiddenToggle />
+            <SearchToggleButton />
+            <PreviewToggleButton />
+          </>
+        )}
         <SplitToggleButton />
       </header>
       {isSearchOpen && (
@@ -99,8 +107,13 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
           onOpenSelected={() => selectedResult && handleOpenMatch(selectedResult)}
         />
       )}
-      <div className={styles.listArea} data-drop-path={isSearchOpen ? undefined : (currentFolderPath ?? undefined)}>
-        {isSearchOpen ? (
+      <div
+        className={styles.listArea}
+        data-drop-path={isSearchOpen || isTrashOpen ? undefined : (currentFolderPath ?? undefined)}
+      >
+        {isTrashOpen ? (
+          <TrashView />
+        ) : isSearchOpen ? (
           <SearchResults
             ref={resultsRef}
             onOpenMatch={handleOpenMatch}
@@ -126,7 +139,7 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
           />
         )}
       </div>
-      <FolderStatusBar />
+      {!isTrashOpen && <FolderStatusBar />}
     </section>
   );
 }

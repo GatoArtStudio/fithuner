@@ -33,7 +33,7 @@ const finished: TransferFinished = {
   error: null,
 };
 
-function setup(gatewayOverrides: Partial<FileTransferGateway> = {}) {
+function setup(gatewayOverrides: Partial<FileTransferGateway> = {}, blockedAt = false) {
   const gateway: FileTransferGateway = {
     startTransfer: vi.fn().mockResolvedValue("t1"),
     cancelTransfer: vi.fn().mockResolvedValue(undefined),
@@ -50,6 +50,7 @@ function setup(gatewayOverrides: Partial<FileTransferGateway> = {}) {
     refreshDirectory,
     resolveDropTargetAt: (x) => (x < 100 ? "/hovered" : null),
     currentDirectoryPath: () => "/current",
+    isDropBlockedAt: blockedAt ? () => blockedAt : undefined,
     notify,
     onTransferFinished,
     now: () => 1000,
@@ -159,6 +160,19 @@ describe("file transfer store", () => {
 
     store.getState().handleExternalDrag({ type: "leave" });
     expect(store.getState().externalDropTarget).toBeNull();
+  });
+
+  it("shows no highlight and copies nothing over a blocked area, not even into the current folder", async () => {
+    const { store, gateway } = setup({}, true);
+
+    store.getState().handleExternalDrag({ type: "over", position: { x: 500, y: 10 } });
+    expect(store.getState().externalDropTarget).toBeNull();
+
+    store.getState().handleExternalDrag({ type: "drop", paths: ["/outside/a.txt"], position: { x: 500, y: 10 } });
+    await Promise.resolve();
+
+    expect(store.getState().externalDropTarget).toBeNull();
+    expect(gateway.startTransfer).not.toHaveBeenCalled();
   });
 
   it("copies files dropped from another application into the hovered folder", async () => {

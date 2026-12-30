@@ -26,6 +26,7 @@ const ICON_PATHS = {
   close: "M6 6l12 12 M18 6L6 18",
   plus: "M12 5v14 M5 12h14",
   pin: "M9 3h6 M10 3v6l-3 4h10l-3-4V3 M12 13v8",
+  trash: "M3 6h18 M8 6V4h8v2 M6 6l1 14h10l1-14 M10 11v6 M14 11v6",
   sortAscending: "M12 19V5 M6 11l6-6 6 6",
   sortDescending: "M12 5v14 M6 13l6 6 6-6",
 } as const;

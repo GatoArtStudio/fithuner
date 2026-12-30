@@ -43,6 +43,7 @@ export interface FileTransferDependencies {
   refreshDirectory: () => Promise<void>;
   resolveDropTargetAt: (x: number, y: number) => string | null;
   currentDirectoryPath: () => string | null;
+  isDropBlockedAt?: (x: number, y: number) => boolean;
   notify: (message: string, tone: "info" | "error") => void;
   onTransferFinished?: (finished: FinishedTransfer) => void;
   now?: () => number;
@@ -64,6 +65,7 @@ export function createFileTransferStore({
   refreshDirectory,
   resolveDropTargetAt,
   currentDirectoryPath,
+  isDropBlockedAt = () => false,
   notify,
   onTransferFinished,
   now = Date.now,
@@ -171,8 +173,8 @@ export function createFileTransferStore({
           set({ externalDropTarget: null });
           return;
         }
-        const target =
-          resolveDropTargetAt(event.position.x, event.position.y) ?? currentDirectoryPath();
+        const { x, y } = event.position;
+        const target = isDropBlockedAt(x, y) ? null : (resolveDropTargetAt(x, y) ?? currentDirectoryPath());
         if (event.type !== "drop") {
           set({ externalDropTarget: target });
           return;

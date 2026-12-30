@@ -1,14 +1,13 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { useDirectoryBrowsing } from "../../../directory-browsing";
 import { ContextMenu, type ContextMenuItem } from "../../../shared/components/ContextMenu";
-import { Icon } from "../../../shared/icons/Icon";
 import { pinnedFolderLabel, type PinnedFolderStep } from "../../domain/services/pinned-folders";
 import { useNavigation } from "../context/NavigationContext";
-import placeStyles from "./Place.module.css";
+import { SidebarItem } from "./SidebarItem";
 import styles from "./PinnedFolders.module.css";
 
 interface PinnedFoldersProps {
   folders: string[];
+  currentPath: string | null;
   onUnpinFolder: (path: string) => void;
   onMovePinnedFolder: (path: string, step: PinnedFolderStep) => void;
 }
@@ -20,10 +19,9 @@ interface FolderMenu {
   y: number;
 }
 
-export function PinnedFolders({ folders, onUnpinFolder, onMovePinnedFolder }: PinnedFoldersProps) {
+export function PinnedFolders({ folders, currentPath, onUnpinFolder, onMovePinnedFolder }: PinnedFoldersProps) {
   const headingId = useId();
   const navigateTo = useNavigation((state) => state.navigateTo);
-  const currentPath = useDirectoryBrowsing((state) => state.listing?.path ?? null);
   const [menu, setMenu] = useState<FolderMenu | null>(null);
 
   if (folders.length === 0) return null;
@@ -63,20 +61,19 @@ export function PinnedFolders({ folders, onUnpinFolder, onMovePinnedFolder }: Pi
         Pinned
       </h2>
       {folders.map((path) => (
-        <button
+        <SidebarItem
           key={path}
-          type="button"
-          className={`${placeStyles.place} ${styles.folder}`}
+          icon="pin"
+          label={pinnedFolderLabel(path)}
+          labelClassName={styles.label}
+          className={styles.folder}
           data-drop-path={path}
           title={path}
-          aria-current={path === currentPath ? "page" : undefined}
+          isCurrent={path === currentPath}
           onClick={() => navigateTo(path)}
           onContextMenu={(event) => openMenuAtPointer(event, path)}
           onKeyDown={(event) => openMenuFromKeyboard(event, path)}
-        >
-          <Icon name="pin" />
-          <span className={styles.label}>{pinnedFolderLabel(path)}</span>
-        </button>
+        />
       ))}
       {menu && (
         <ContextMenu

@@ -13,11 +13,14 @@ export function buildWorkspaceCommands(stores: PaletteStores): (PaletteItem | nu
 
   const session = stores.activeSession();
   const isSearchOpen = session.searchStore.getState().isOpen;
+  const isTrashOpen = session.trashViewStore.getState().isOpen;
   const selectedPaths = session.directoryBrowsingStore.getState().selectedPaths;
   const otherPane = otherPaneOf(workspace, activePane.id);
   const otherSession = otherPane && workspaceState.sessions[activeTabOf(otherPane).sessionId];
-  const otherFolder = otherSession?.directoryBrowsingStore.getState().listing?.path ?? null;
-  const canTransferToOtherPane = otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen;
+  const isOtherPaneShowingTrash = otherSession?.trashViewStore.getState().isOpen ?? false;
+  const otherFolder = isOtherPaneShowingTrash ? null : (otherSession?.directoryBrowsingStore.getState().listing?.path ?? null);
+  const canTransferToOtherPane =
+    otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
 
   const transferToOtherPane = (mode: "copy" | "move") => () => {
     if (otherFolder === null) return;
