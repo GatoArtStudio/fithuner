@@ -1,4 +1,4 @@
-import { formatFileSize, formatModifiedDate } from "../../../directory-browsing";
+import { formatSizeAndDate } from "../../../directory-browsing";
 import type { PreviewTarget } from "../../domain/entities/preview";
 import styles from "./PreviewHeader.module.css";
 
@@ -9,18 +9,13 @@ interface PreviewHeaderProps {
 }
 
 export function PreviewHeader({ target, onOpenExternally, onClose }: PreviewHeaderProps) {
-  const size = target.kind === "file" ? `${formatFileSize(target.sizeInBytes)} · ` : "";
-
   return (
     <header className={styles.header}>
       <div className={styles.text}>
         <span className={styles.name} title={target.name}>
           {target.name}
         </span>
-        <span className={styles.meta}>
-          {size}
-          {formatModifiedDate(target.modifiedAtMillis)}
-        </span>
+        <span className={styles.meta}>{formatSizeAndDate(target)}</span>
       </div>
       {target.kind === "file" && (
         <button type="button" className={styles.button} onClick={() => onOpenExternally(target.path)}>

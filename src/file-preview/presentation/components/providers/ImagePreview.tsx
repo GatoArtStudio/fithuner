@@ -47,7 +47,7 @@ export function ImagePreview({ target, variant, onOpenExternally }: ProviderProp
         onError={() => setHasFailed(true)}
       />
       <div className={styles.status} onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-        {variant === "quicklook" && !isZoomed && <span>Scroll to zoom · drag to move</span>}
+        {variant === "quicklook" && !isZoomed && <span>Scroll to zoom, drag to move</span>}
         {isZoomed && (
           <>
             <span>{Math.round(viewport.scale * 100)}%</span>

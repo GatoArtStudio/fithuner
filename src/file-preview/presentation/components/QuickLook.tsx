@@ -47,7 +47,7 @@ function QuickLookDialog({ target, onStep, onOpenExternally }: QuickLookProps & 
         <div className={styles.body}>
           <PreviewBody key={target.path} target={target} variant="quicklook" onOpenExternally={onOpenExternally} />
         </div>
-        <p className={styles.hint}>Space or Esc to close · ↑ ↓ to browse</p>
+        <p className={styles.hint}>Space or Esc to close, ↑ ↓ to browse</p>
       </div>
     </div>
   );

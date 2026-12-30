@@ -4,6 +4,8 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 
 ## Highlights
 - Fast, virtualized folder browsing with sidebar places, breadcrumbs and back/forward history
+- Pin any folder to the sidebar and put your pinned folders in the order you like
+- Trash in the sidebar: see what you deleted, restore it or delete it for good (Linux and Windows; on macOS it opens Finder)
 - Open, create, rename and trash files and folders, with a context menu and inline rename
 - Copy, cut, paste and move with progress, cancellation and conflict resolution (replace, skip, keep both)
 - Drag and drop between folders, the sidebar and breadcrumbs, and drop files from other apps to copy them
@@ -52,6 +54,7 @@ pnpm tauri dev
 | `F2` | Rename selected entry |
 | `Delete` | Move selection to trash |
 | `Shift+Delete` | Delete selection permanently (asks first) |
+| `Delete` in the trash | Delete the selected items for good (asks first) |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+N` | New file |
 | `Menu` / `Shift+F10` / right click | Context menu |
@@ -69,12 +72,29 @@ pnpm tauri dev
 | `Alt+P` | Show or hide the preview panel |
 | Drag | Move to the folder under the pointer |
 | `Ctrl` + drag | Copy instead of move |
+| Drag out of the window | Drag the files to another application (copy by default, `Shift` offers move) |
 | `Esc` while dragging | Cancel the drag |
 
 ## Notes
 - Copied files go to the system clipboard, so you can paste them in other file managers. The "cut" state is only known to Fithuner: pasting cut files elsewhere copies them.
 - On Linux the clipboard works on X11 and Wayland. If the system clipboard is unavailable, Fithuner keeps the files in memory so copy and paste still work inside the app.
-- Dragging files out of Fithuner into other apps is not supported yet.
+- Dragging files out of Fithuner into other apps uses the operating system drag, see "Drag and drop". It has been tried on Linux (Wayland) only; Windows and macOS are untested.
+
+## Drag and drop
+- Inside Fithuner, drag files onto a folder, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
+- Keep dragging past the edge of the window to hand the files to the system: you can drop them on a browser, a chat, an editor or another file manager. By default the other application receives a copy, and holding `Shift` offers a move.
+- Files dropped into Fithuner from other applications are copied into the folder under the pointer, or into the current folder.
+- Dropping into another application is up to that application, so the result depends on it. If dragging out does not start, a message says so.
+
+## Pinned folders
+- Right click a folder and choose "Pin to sidebar", or right click an empty area to pin the folder you are in. The command palette can do it too.
+- Right click a pinned folder to move it up or down, or to unpin it. You can drop files on it like on any other folder.
+
+## Trash
+- "Trash" in the sidebar shows the system trash in the active pane, with the last deleted items first. Going to any folder closes it.
+- Select items (`Ctrl` + click for several, `Ctrl+A` for all) and choose "Restore" or "Delete permanently". "Empty trash" deletes everything on the list. Deleting for good always asks first and cannot be undone.
+- Restoring never overwrites: if an item with that name already exists in the original folder, you get a message and the item stays in the trash.
+- On macOS, "Trash" opens the trash in Finder.
 
 ## Tabs and split view
 - Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.

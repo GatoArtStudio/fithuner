@@ -4,18 +4,21 @@ import { bindFolderWatching } from "./bind-folder-watching";
 import { startWorkspacePersistence } from "./bind-workspace-persistence";
 import { buildPaletteItems } from "./palette-sources";
 import { createBrowsingSessionFactory, type BrowsingSession } from "./browsing-session";
+import { isTrashShownIn, openTrashView } from "./trash-view-actions";
 import { createUpdatesStore, tauriUpdatesGateway } from "../app-updates";
 import { createCommandPaletteStore } from "../command-palette";
 import { tauriSearchGateway } from "../folder-search";
 import { tauriFolderWatchGateway } from "../folder-watching";
+import { tauriNativeDragGateway } from "../native-drag";
 import { createFileClipboardStore, tauriFileClipboardGateway } from "../file-clipboard";
 import { createFileOperationsStore, tauriFileOperationsGateway } from "../file-operations";
 import { createFileTransferStore, isMoveWithinSameFolder, isValidDropTarget, tauriFileTransferGateway } from "../file-transfer";
 import { createPlacesStore, tauriPlacesGateway } from "../navigation";
 import { createDragSessionStore } from "../shared/drag-and-drop/drag-session-store";
-import { findDropTargetAt } from "../shared/drag-and-drop/drop-targets";
+import { findDropTargetAt, isDropBlockedAt } from "../shared/drag-and-drop/drop-targets";
 import { createPreviewStore, tauriPreviewGateway } from "../file-preview";
 import { createSettingsStore, tauriSettingsGateway } from "../settings";
+import { createTrashStore, tauriTrashGateway } from "../trash-bin";
 import { createUndoStore } from "../undo-history";
 import { createToastStore } from "../shared/notifications/toast-store";
 import {
@@ -52,20 +55,54 @@ export function composeApplication() {
     const sessions = Object.values(workspaceStore.getState().sessions);
     await Promise.all(sessions.map((session) => session.directoryBrowsingStore.getState().refresh()));
   };
+
+  /**
+   * The only folder and selection that file actions may use. While the active session shows the trash,
+   * the folder underneath is hidden, so every action gets no folder and no selection.
+   */
+  const isTrashShown = () => isTrashShownIn(activeSession());
+  const actionTarget = {
+    currentDirectoryPath: (): string | null => (isTrashShown() ? null : (activeDirectory().listing?.path ?? null)),
+    selectedPaths: (): string[] => (isTrashShown() ? [] : activeDirectory().selectedPaths),
+  };
+
+  const trashStore = createTrashStore({
+    gateway: tauriTrashGateway,
+    onRestored: refreshAllSessions,
+    notify: (message, tone) => toastStore.getState().push(message, tone),
+  });
+  const reloadTrashIfShown = () => {
+    const isAnyTrashShown = Object.values(workspaceStore.getState().sessions).some(isTrashShownIn);
+    if (isAnyTrashShown) void trashStore.getState().load();
+  };
+  const openTrash = () => {
+    if (trashStore.getState().isAvailable === false) {
+      void trashStore.getState().openSystemTrash();
+      return;
+    }
+    fileOperationsStore.getState().cancelRename();
+    void openTrashView(activeSession(), trashStore);
+  };
+
   const undoStore = createUndoStore({
     gateway: tauriFileOperationsGateway,
     afterChange: async () => {
       const sessions = Object.values(workspaceStore.getState().sessions);
       await Promise.all(sessions.map((session) => session.directoryBrowsingStore.getState().reload()));
+      reloadTrashIfShown();
     },
     notify: (message, tone) => toastStore.getState().push(message, tone),
+    isBlocked: isTrashShown,
   });
   const fileOperationsStore = createFileOperationsStore({
     gateway: tauriFileOperationsGateway,
-    onCompleted: (event) => undoStore.getState().record(undoActionFromOperation(event)),
+    onCompleted: (event) => {
+      undoStore.getState().record(undoActionFromOperation(event));
+      if (event.type === "trashed") reloadTrashIfShown();
+    },
     directory: {
-      currentDirectoryPath: () => activeDirectory().listing?.path ?? null,
-      selectedPaths: () => activeDirectory().selectedPaths,
+      currentDirectoryPath: actionTarget.currentDirectoryPath,
+      selectedPaths: actionTarget.selectedPaths,
       refresh: refreshAllSessions,
       selectEntry: (path) => activeDirectory().selectOnly(path),
     },
@@ -77,7 +114,8 @@ export function composeApplication() {
     gateway: tauriFileTransferGateway,
     refreshDirectory: refreshAllSessions,
     resolveDropTargetAt: findDropTargetAt,
-    currentDirectoryPath: () => activeDirectory().listing?.path ?? null,
+    currentDirectoryPath: actionTarget.currentDirectoryPath,
+    isDropBlockedAt,
     notify: (message, tone) => toastStore.getState().push(message, tone),
     onTransferFinished: (finished) => {
       const action = undoActionFromTransfer(finished);
@@ -87,10 +125,7 @@ export function composeApplication() {
 
   const fileClipboardStore = createFileClipboardStore({
     gateway: tauriFileClipboardGateway,
-    directory: {
-      selectedPaths: () => activeDirectory().selectedPaths,
-      currentDirectoryPath: () => activeDirectory().listing?.path ?? null,
-    },
+    directory: actionTarget,
     startTransfer: (request) => fileTransferStore.getState().startTransfer(request),
     notifyError: (message) => toastStore.getState().push(message, "error"),
   });
@@ -107,6 +142,12 @@ export function composeApplication() {
         mode: isCopy ? "copy" : "move",
       });
     },
+    onLeaveWindow: ({ paths, mode }: { paths: string[]; mode: "copy" | "move" }) => {
+      tauriNativeDragGateway.start(paths, mode).catch((failure: unknown) => {
+        const reason = typeof failure === "object" && failure !== null && "message" in failure ? String(failure.message) : null;
+        toastStore.getState().push(reason ?? "Could not drag the files out of Fithuner", "error");
+      });
+    },
   };
 
   async function connectBackendEvents() {
@@ -115,6 +156,7 @@ export function composeApplication() {
       tauriFileTransferGateway.subscribeToExternalDrags(fileTransferStore.getState().handleExternalDrag),
       tauriUpdatesGateway.subscribeToDownload(updatesStore.getState().handleDownloadEvent),
       tauriFolderWatchGateway.subscribe(folderWatching.handleFolderChanged),
+      tauriNativeDragGateway.subscribeToFinished(() => void refreshAllSessions()),
       tauriSearchGateway.subscribe((event) => {
         for (const session of Object.values(workspaceStore.getState().sessions)) {
           session.searchStore.getState().handleEvent(event);
@@ -137,6 +179,7 @@ export function composeApplication() {
 
   const paletteStores = {
     activeSession,
+    notify: (message: string) => toastStore.getState().push(message),
     placesStore,
     fileOperationsStore,
     fileClipboardStore,
@@ -146,6 +189,8 @@ export function composeApplication() {
     workspaceStore,
     fileTransferStore,
     undoStore,
+    trashStore,
+    openTrash,
   };
   const commandPaletteStore = createCommandPaletteStore({
     getItems: (query) => buildPaletteItems(paletteStores, query),
@@ -153,6 +198,9 @@ export function composeApplication() {
 
   return {
     toastStore,
+    trashStore,
+    openTrash,
+    reloadTrashIfShown,
     previewStore,
     updatesStore,
     workspaceStore,

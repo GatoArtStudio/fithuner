@@ -2,20 +2,32 @@ import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
 import { fileNameOf, type FileOperationsStore } from "../file-operations";
 import type { PreviewStore } from "../file-preview";
-import { selectCanGoBack, selectCanGoForward, type PlacesStore } from "../navigation";
+import {
+  isPinned,
+  pinnedFolderLabel,
+  selectCanGoBack,
+  selectCanGoForward,
+  type PlacesStore,
+} from "../navigation";
 import type { SettingsStore } from "../settings";
+import type { TrashStore } from "../trash-bin";
 import type { UpdatesStore } from "../app-updates";
 import type { FileTransferStore } from "../file-transfer";
 import type { WorkspaceStore } from "../workspace";
 import { selectRedoLabel, selectUndoLabel, type UndoStore } from "../undo-history";
 import type { BrowsingSession } from "./browsing-session";
+import { pinFolderInSettings, unpinFolderInSettings } from "./pinned-folders-actions";
 import { command } from "./palette-command";
 import { buildWorkspaceCommands } from "./palette-workspace-commands";
 
-export type PaletteSession = Pick<BrowsingSession, "directoryBrowsingStore" | "navigationStore" | "searchStore">;
+export type PaletteSession = Pick<
+  BrowsingSession,
+  "directoryBrowsingStore" | "navigationStore" | "searchStore" | "trashViewStore"
+>;
 
 export interface PaletteStores {
   activeSession: () => PaletteSession;
+  notify: (message: string) => void;
   placesStore: PlacesStore;
   fileOperationsStore: FileOperationsStore;
   fileClipboardStore: FileClipboardStore;
@@ -25,9 +37,22 @@ export interface PaletteStores {
   workspaceStore: WorkspaceStore<BrowsingSession>;
   fileTransferStore: FileTransferStore;
   undoStore: UndoStore;
+  trashStore: TrashStore;
+  openTrash: () => void;
 }
 
 const RECENT_FOLDERS_LIMIT = 10;
+
+function buildPinCommand(stores: PaletteStores, folderPath: string | undefined, pinnedFolders: string[]): PaletteItem | null {
+  if (folderPath === undefined) return null;
+  const pinned = isPinned(pinnedFolders, folderPath);
+  return command(
+    pinned ? "unpin-folder" : "pin-folder",
+    pinned ? "Unpin this folder from the sidebar" : "Pin this folder to the sidebar",
+    () => (pinned ? unpinFolderInSettings(stores, folderPath) : pinFolderInSettings(stores, folderPath)),
+    { keywords: ["favorite", "bookmark", "sidebar"] },
+  );
+}
 
 function buildCommands(stores: PaletteStores): PaletteItem[] {
   const session = stores.activeSession();
@@ -36,8 +61,13 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   const settings = stores.settingsStore.getState();
   const preview = settings.settings.preview;
   const isSearchOpen = session.searchStore.getState().isOpen;
-  const hasSelection = directory.selectedPaths.length > 0 && !isSearchOpen;
-  const { fileOperationsStore, fileClipboardStore, undoStore } = stores;
+  const isTrashOpen = session.trashViewStore.getState().isOpen;
+  const isFolderActive = !isSearchOpen && !isTrashOpen;
+  const hasSelection = directory.selectedPaths.length > 0 && isFolderActive;
+  const { fileOperationsStore, fileClipboardStore, undoStore, trashStore } = stores;
+  const trashEntries = trashStore.getState().entries;
+  const isTrashListUnavailable = trashStore.getState().status === "error";
+  const pinnedFolders = settings.settings.sidebar.pinnedFolders;
   const undoLabel = selectUndoLabel(undoStore.getState());
   const redoLabel = selectRedoLabel(undoStore.getState());
 
@@ -45,12 +75,12 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("new-folder", "New folder", () => void fileOperationsStore.getState().createEntry("directory"), {
       shortcut: "Ctrl+Shift+N",
       keywords: ["create", "directory", "mkdir"],
-      isAvailable: !isSearchOpen,
+      isAvailable: isFolderActive,
     }),
     command("new-file", "New file", () => void fileOperationsStore.getState().createEntry("file"), {
       shortcut: "Ctrl+Alt+N",
       keywords: ["create", "touch"],
-      isAvailable: !isSearchOpen,
+      isAvailable: isFolderActive,
     }),
     command("rename", "Rename", () => fileOperationsStore.getState().startRename(), {
       shortcut: "F2",
@@ -77,17 +107,21 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     }),
     command("paste", "Paste", () => void fileClipboardStore.getState().paste(), {
       shortcut: "Ctrl+V",
-      isAvailable: !isSearchOpen,
+      isAvailable: isFolderActive,
     }),
     command("undo", `Undo ${undoLabel}`, () => void undoStore.getState().undo(), {
       shortcut: "Ctrl+Z",
-      isAvailable: undoLabel !== null,
+      isAvailable: undoLabel !== null && !isTrashOpen,
     }),
     command("redo", `Redo ${redoLabel}`, () => void undoStore.getState().redo(), {
       shortcut: "Ctrl+Shift+Z",
-      isAvailable: redoLabel !== null,
+      isAvailable: redoLabel !== null && !isTrashOpen,
     }),
-    command("refresh", "Refresh", () => void directory.refresh(), { shortcut: "F5", keywords: ["reload"] }),
+    command("refresh", "Refresh", () => void directory.refresh(), {
+      shortcut: "F5",
+      keywords: ["reload"],
+      isAvailable: !isTrashOpen,
+    }),
     command("back", "Go back", () => void navigation.goBack(), {
       shortcut: "Alt+←",
       isAvailable: selectCanGoBack(navigation),
@@ -106,7 +140,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       "hidden",
       directory.showHidden ? "Hide hidden files" : "Show hidden files",
       () => directory.toggleShowHidden(),
-      { keywords: ["dotfiles", "toggle"] },
+      { keywords: ["dotfiles", "toggle"], isAvailable: !isTrashOpen },
     ),
     command(
       "preview-panel",
@@ -117,19 +151,28 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("quick-look", "Quick Look", () => stores.previewStore.getState().openQuickLook(), {
       shortcut: "Space",
       keywords: ["preview"],
-      isAvailable: preview.panelEnabled && preview.quickLookEnabled && directory.selectedPaths.length === 1 && !isSearchOpen,
+      isAvailable: preview.panelEnabled && preview.quickLookEnabled && directory.selectedPaths.length === 1 && isFolderActive,
     }),
-    command("sort-name", "Sort by name", () => directory.toggleSort("name"), { keywords: ["order"], isAvailable: !isSearchOpen }),
-    command("sort-size", "Sort by size", () => directory.toggleSort("size"), { keywords: ["order"], isAvailable: !isSearchOpen }),
+    command("sort-name", "Sort by name", () => directory.toggleSort("name"), { keywords: ["order"], isAvailable: isFolderActive }),
+    command("sort-size", "Sort by size", () => directory.toggleSort("size"), { keywords: ["order"], isAvailable: isFolderActive }),
     command("sort-modified", "Sort by modified date", () => directory.toggleSort("modified"), {
       keywords: ["order", "date"],
-      isAvailable: !isSearchOpen,
+      isAvailable: isFolderActive,
     }),
-    command("sort-type", "Sort by type", () => directory.toggleSort("type"), { keywords: ["order"], isAvailable: !isSearchOpen }),
+    command("sort-type", "Sort by type", () => directory.toggleSort("type"), { keywords: ["order"], isAvailable: isFolderActive }),
     command("search", "Search in this folder", () => session.searchStore.getState().open(), {
       shortcut: "Ctrl+F",
       keywords: ["find"],
+      isAvailable: !isTrashOpen,
     }),
+    command("open-trash", "Open trash", () => stores.openTrash(), {
+      keywords: ["bin", "recycle", "deleted", "restore"],
+    }),
+    command("empty-trash", "Empty trash", () => trashStore.getState().requestEmpty(), {
+      keywords: ["bin", "purge", "delete"],
+      isAvailable: isTrashOpen && !isTrashListUnavailable && trashEntries.length > 0,
+    }),
+    buildPinCommand(stores, isTrashOpen ? undefined : directory.listing?.path, pinnedFolders),
     command("settings", "Open settings", () => settings.openSettings(), { shortcut: "Ctrl+,", keywords: ["preferences", "options"] }),
     command(
       "updates",
@@ -149,8 +192,10 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
   const session = stores.activeSession();
   const { history } = session.navigationStore.getState();
   const { places } = stores.placesStore.getState();
+  const pinnedFolders = stores.settingsStore.getState().settings.sidebar.pinnedFolders;
   const navigateTo = (path: string) => () => void session.navigationStore.getState().navigateTo(path);
   const currentPath = session.directoryBrowsingStore.getState().listing?.path;
+  const placePaths = new Set(places.map((place) => place.path));
 
   const placeItems: PaletteItem[] = places.map((place) => ({
     id: `place:${place.path}`,
@@ -161,20 +206,31 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     run: navigateTo(place.path),
   }));
 
-  const knownPaths = new Set([...places.map((place) => place.path), currentPath]);
+  const pinnedItems: PaletteItem[] = pinnedFolders
+    .filter((path) => !placePaths.has(path))
+    .map((path) => ({
+      id: `pinned:${path}`,
+      title: `Go to ${pinnedFolderLabel(path)}`,
+      subtitle: path,
+      group: "places",
+      keywords: [path],
+      run: navigateTo(path),
+    }));
+
+  const knownPaths = new Set([...placePaths, ...pinnedFolders, currentPath]);
   const recentPaths = [...new Set([...history.paths].reverse())]
     .filter((path) => !knownPaths.has(path))
     .slice(0, RECENT_FOLDERS_LIMIT);
   const recentItems: PaletteItem[] = recentPaths.map((path) => ({
     id: `recent:${path}`,
     title: `Go to ${fileNameOf(path) || path}`,
-    subtitle: `Recent · ${path}`,
+    subtitle: `Recent: ${path}`,
     group: "places",
     keywords: [path],
     run: navigateTo(path),
   }));
 
-  return [...placeItems, ...recentItems];
+  return [...placeItems, ...pinnedItems, ...recentItems];
 }
 
 function buildTypedTextItems(stores: PaletteStores, query: string): PaletteItem[] {

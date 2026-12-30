@@ -1,18 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { formatFileSize, formatModifiedDate } from "../../../directory-browsing";
+import { formatSizeAndDate } from "../../../directory-browsing";
 import { fileNameOf } from "../../../file-operations";
-import type {
-  ConflictEntryInfo,
-  ConflictResolution,
-  TransferConflict,
-} from "../../domain/entities/transfer";
+import type { ConflictResolution, TransferConflict } from "../../domain/entities/transfer";
 import { useFileTransfer } from "../context/FileTransferContext";
 import styles from "./ConflictDialog.module.css";
-
-function describeInfo(info: ConflictEntryInfo): string {
-  const size = info.kind === "file" ? `${formatFileSize(info.sizeInBytes)} · ` : "";
-  return `${size}${formatModifiedDate(info.modifiedAtMillis)}`;
-}
 
 interface ConflictPromptProps {
   conflict: TransferConflict;
@@ -48,11 +39,11 @@ function ConflictPrompt({ conflict }: ConflictPromptProps) {
         <dl className={styles.comparison}>
           <div>
             <dt>New</dt>
-            <dd>{describeInfo(conflict.sourceInfo)}</dd>
+            <dd>{formatSizeAndDate(conflict.sourceInfo)}</dd>
           </div>
           <div>
             <dt>Existing</dt>
-            <dd>{describeInfo(conflict.targetInfo)}</dd>
+            <dd>{formatSizeAndDate(conflict.targetInfo)}</dd>
           </div>
         </dl>
         <label className={styles.applyToAll}>

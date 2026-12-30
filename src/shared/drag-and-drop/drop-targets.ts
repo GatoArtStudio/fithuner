@@ -1,9 +1,16 @@
 const DROP_PATH_ATTRIBUTE = "data-drop-path";
 const DROP_HOVER_ATTRIBUTE = "data-drop-hover";
+const DROP_BLOCKED_ATTRIBUTE = "data-drop-blocked";
 
 export function findDropTargetAt(x: number, y: number): string | null {
   const element = document.elementFromPoint(x, y);
   return element?.closest(`[${DROP_PATH_ATTRIBUTE}]`)?.getAttribute(DROP_PATH_ATTRIBUTE) ?? null;
+}
+
+/** True over an area that must not receive drops even when a folder is open behind it. */
+export function isDropBlockedAt(x: number, y: number): boolean {
+  const element = document.elementFromPoint(x, y);
+  return element?.closest(`[${DROP_BLOCKED_ATTRIBUTE}]`) != null;
 }
 
 export function highlightDropTarget(path: string | null) {

@@ -2,12 +2,13 @@ import { useEffect } from "react";
 import { useDirectoryBrowsing } from "../../../directory-browsing";
 import { useNavigation } from "../context/NavigationContext";
 
-export function useNavigationShortcuts(isBlocked = false) {
+export function useNavigationShortcuts(isBlocked = false, onRefresh?: () => void) {
   const goBack = useNavigation((state) => state.goBack);
   const goForward = useNavigation((state) => state.goForward);
   const navigateTo = useNavigation((state) => state.navigateTo);
   const parentPath = useDirectoryBrowsing((state) => state.listing?.parentPath ?? null);
-  const refresh = useDirectoryBrowsing((state) => state.refresh);
+  const refreshFolder = useDirectoryBrowsing((state) => state.refresh);
+  const refresh = onRefresh ?? refreshFolder;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

@@ -26,6 +26,7 @@ export interface UndoDependencies {
   gateway: UndoGateway;
   afterChange: () => Promise<void> | void;
   notify: (message: string, tone: "info" | "error") => void;
+  isBlocked?: () => boolean;
 }
 
 type Direction = "undo" | "redo";
@@ -49,7 +50,7 @@ export function selectRedoLabel(state: UndoState): string | null {
   return action ? describeAction(action) : null;
 }
 
-export function createUndoStore({ gateway, afterChange, notify }: UndoDependencies): UndoStore {
+export function createUndoStore({ gateway, afterChange, notify, isBlocked = () => false }: UndoDependencies): UndoStore {
   function apply(action: UndoableAction, direction: Direction): Promise<UndoBatchResult> {
     switch (action.type) {
       case "rename":
@@ -67,7 +68,7 @@ export function createUndoStore({ gateway, afterChange, notify }: UndoDependenci
   return createStore<UndoState>((set, get) => {
     async function run(direction: Direction) {
       const { history, isBusy } = get();
-      if (isBusy) return;
+      if (isBusy || isBlocked()) return;
       const taken = direction === "undo" ? takeUndoable(history) : takeRedoable(history);
       if (!taken) return;
 

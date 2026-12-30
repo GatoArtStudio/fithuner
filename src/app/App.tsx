@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { UpdateBadge, UpdatesProvider, UpdatesSection, useUpdates } from "../app-updates";
 import {
   CommandPalette,
@@ -20,7 +20,6 @@ import {
 } from "../file-preview";
 import {
   FileClipboardProvider,
-  useClipboardMenuItems,
   useClipboardShortcuts,
 } from "../file-clipboard";
 import {
@@ -56,6 +55,7 @@ import {
   useSettings,
   useSettingsShortcut,
 } from "../settings";
+import { TrashConfirmationDialog, TrashProvider, useTrash, useTrashView } from "../trash-bin";
 import { UndoProvider, useUndoShortcuts } from "../undo-history";
 import { WorkspaceProvider, useWorkspaceShortcuts } from "../workspace";
 import { DragAndDropProvider } from "../shared/drag-and-drop/DragAndDropContext";
@@ -63,6 +63,8 @@ import { DragPreview } from "../shared/drag-and-drop/DragPreview";
 import { ToastProvider } from "../shared/notifications/ToastContext";
 import { ToastViewport } from "../shared/notifications/ToastViewport";
 import { ActiveSession } from "./ActiveSession";
+import { useEntryMenuItems } from "./useEntryMenuItems";
+import { usePinnedFolders } from "./usePinnedFolders";
 import { WorkspaceView } from "./WorkspaceView";
 import { composeApplication } from "./composition-root";
 import styles from "./App.module.css";
@@ -70,14 +72,17 @@ import styles from "./App.module.css";
 interface ExplorerProps {
   connectBackendEvents: () => Promise<() => void>;
   startWorkspacePersistence: () => () => void;
+  openTrash: () => void;
+  reloadTrashIfShown: () => void;
 }
 
-function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerProps) {
+function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, reloadTrashIfShown }: ExplorerProps) {
   const loadPlaces = usePlaces((state) => state.load);
   const openEntry = useFileOperations((state) => state.openEntry);
   const renamingPath = useFileOperations((state) => state.renamingPath);
   const isDialogOpen = useFileOperations((state) => state.pendingDeletion !== null);
-  const renderClipboardMenuItems = useClipboardMenuItems();
+  const renderEntryMenuItems = useEntryMenuItems();
+  const pinning = usePinnedFolders();
   const loadSettings = useSettings((state) => state.load);
   const runStartupCheck = useUpdates((state) => state.runStartupCheck);
   const isSettingsOpen = useSettings((state) => state.isOpen);
@@ -88,8 +93,16 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
   const isSearchOpen = useSearch((state) => state.isOpen);
   const moveSearchSelection = useSearch((state) => state.moveSelection);
   const selectedResult = useSelectedSearchResult();
-  const previewSource = isSearchOpen ? selectedResult : selectedEntry;
-  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : directorySelectionCount;
+  const isTrashOpen = useTrashView((state) => state.isOpen);
+  const reloadTrash = useTrash((state) => state.load);
+  const loadTrashAvailability = useTrash((state) => state.loadAvailability);
+  const refreshDirectory = useDirectoryBrowsing((state) => state.refresh);
+  const refreshOpenView = useCallback(() => {
+    if (isTrashOpen) void reloadTrash();
+    else void refreshDirectory();
+  }, [isTrashOpen, reloadTrash, refreshDirectory]);
+  const previewSource = isSearchOpen ? selectedResult : isTrashOpen ? null : selectedEntry;
+  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen ? 0 : directorySelectionCount;
   const previewLayout = usePreviewLayout();
   const previewTarget = useMemo<PreviewTarget | null>(
     () =>
@@ -104,14 +117,14 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
   );
   const visibleEntries = useVisibleEntries();
   const selectOnly = useDirectoryBrowsing((state) => state.selectOnly);
-  usePreviewShortcuts(isSettingsOpen);
-  useSearchShortcuts(isSettingsOpen);
+  usePreviewShortcuts(isSettingsOpen || isTrashOpen);
+  useSearchShortcuts(isSettingsOpen || isTrashOpen);
   useCommandPaletteShortcuts(isSettingsOpen);
-  useNavigationShortcuts(isSettingsOpen || isSearchOpen);
+  useNavigationShortcuts(isSettingsOpen || isSearchOpen, refreshOpenView);
   useWorkspaceShortcuts(isSettingsOpen);
-  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen);
-  useFileOperationShortcuts(isSettingsOpen || isSearchOpen);
-  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen);
+  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
+  useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen);
+  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
 
   useEffect(() => {
     let isDisposed = false;
@@ -144,7 +157,17 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
     void loadPlaces();
   }, [loadPlaces]);
 
+  useEffect(() => {
+    void loadTrashAvailability();
+  }, [loadTrashAvailability]);
+
+  useEffect(() => {
+    window.addEventListener("focus", reloadTrashIfShown);
+    return () => window.removeEventListener("focus", reloadTrashIfShown);
+  }, [reloadTrashIfShown]);
+
   function stepQuickLook(delta: 1 | -1) {
+    if (isTrashOpen) return;
     if (isSearchOpen) {
       moveSearchSelection(delta);
       return;
@@ -157,7 +180,13 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
   return (
     <>
       <div className={styles.shell} hidden={isSettingsOpen}>
-        <Sidebar footer={<SettingsButton adornment={<UpdateBadge />} />} />
+        <Sidebar
+          footer={<SettingsButton adornment={<UpdateBadge />} />}
+          pinnedFolders={pinning.pinnedFolders}
+          onUnpinFolder={pinning.unpin}
+          onMovePinnedFolder={pinning.move}
+          trash={{ isOpen: isTrashOpen, onOpen: openTrash }}
+        />
         <main className={styles.main}>
           <div
             className={styles.content}
@@ -180,8 +209,9 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
           extraSections={[{ id: "updates", label: "Updates", content: <UpdatesSection /> }]}
         />
       )}
-      <EntryContextMenu renderExtraItems={renderClipboardMenuItems} />
+      <EntryContextMenu renderExtraItems={renderEntryMenuItems} />
       <DeleteConfirmationDialog />
+      <TrashConfirmationDialog />
       <ConflictDialog />
       <CommandPalette />
       <QuickLook
@@ -209,6 +239,7 @@ export function App() {
       <WorkspaceProvider store={application.workspaceStore}>
       <UndoProvider store={application.undoStore}>
       <ActiveSession workspaceStore={application.workspaceStore}>
+        <TrashProvider store={application.trashStore}>
         <PlacesProvider store={application.placesStore}>
           <FileOperationsProvider store={application.fileOperationsStore}>
             <FileTransferProvider store={application.fileTransferStore}>
@@ -217,12 +248,15 @@ export function App() {
                   <Explorer
                     connectBackendEvents={application.connectBackendEvents}
                     startWorkspacePersistence={application.startWorkspacePersistence}
+                    openTrash={application.openTrash}
+                    reloadTrashIfShown={application.reloadTrashIfShown}
                   />
                 </DragAndDropProvider>
               </FileClipboardProvider>
             </FileTransferProvider>
           </FileOperationsProvider>
         </PlacesProvider>
+        </TrashProvider>
       </ActiveSession>
       </UndoProvider>
       </WorkspaceProvider>

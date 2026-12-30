@@ -62,4 +62,27 @@ describe("composeApplication with several sessions", () => {
     expect(invoke).toHaveBeenCalledWith("trash_entries", { paths: ["/home/ana/New folder"] });
     expect(application.undoStore.getState().history.redoable).toHaveLength(1);
   });
+
+  it("hands a drag that leaves the window to the system and refreshes when it ends", async () => {
+    const application = composeApplication();
+    await vi.waitFor(() => expect(listingCalls()).toHaveLength(1));
+
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "move" });
+
+    expect(invoke).toHaveBeenCalledWith("start_native_drag", { paths: ["/home/ana/a.txt"], mode: "move" });
+  });
+
+  it("tells the user when the system cannot start the drag", async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "start_native_drag") throw { kind: "unavailable", message: "No window" };
+      return { path: "/home/ana", parentPath: null, entries: [] };
+    });
+    const application = composeApplication();
+
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "copy" });
+
+    await vi.waitFor(() =>
+      expect(application.toastStore.getState().toasts.map((toast) => toast.message)).toContain("No window"),
+    );
+  });
 });

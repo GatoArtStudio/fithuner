@@ -8,10 +8,17 @@ export interface DropRequest {
   isCopy: boolean;
 }
 
+export interface LeaveWindowRequest {
+  paths: string[];
+  mode: "copy" | "move";
+}
+
 export interface DragAndDropConfig {
   store: DragSessionStore;
   canDrop: (paths: string[], targetPath: string) => boolean;
   onDrop: (request: DropRequest) => void;
+  /** Called once when a drag leaves the window, so the system can carry it to other applications. */
+  onLeaveWindow?: (request: LeaveWindowRequest) => void;
 }
 
 const DragAndDropContext = createContext<DragAndDropConfig | null>(null);

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::preview_settings_dto::PreviewSettingsDto;
+use super::sidebar_settings_dto::SidebarSettingsDto;
 use crate::domains::settings::domain::{
     AppSettings, AppearanceSettings, BrowsingSettings, ThemePreference, UpdateSettings,
 };
@@ -41,6 +42,8 @@ pub struct SettingsDto {
     appearance: AppearanceSettingsDto,
     browsing: BrowsingSettingsDto,
     preview: PreviewSettingsDto,
+    #[serde(default)]
+    sidebar: SidebarSettingsDto,
     updates: UpdateSettingsDto,
 }
 
@@ -61,6 +64,7 @@ impl From<AppSettings> for SettingsDto {
                 watch_folders: settings.browsing.watch_folders,
             },
             preview: settings.preview.into(),
+            sidebar: settings.sidebar.into(),
             updates: UpdateSettingsDto {
                 check_on_startup: settings.updates.check_on_startup,
                 auto_download: settings.updates.auto_download,
@@ -86,10 +90,26 @@ impl From<SettingsDto> for AppSettings {
                 watch_folders: dto.browsing.watch_folders,
             },
             preview: dto.preview.into(),
+            sidebar: dto.sidebar.into(),
             updates: UpdateSettings {
                 check_on_startup: dto.updates.check_on_startup,
                 auto_download: dto.updates.auto_download,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_a_settings_payload_without_the_sidebar_section() {
+        let mut payload = serde_json::to_value(SettingsDto::from(AppSettings::default())).unwrap();
+        payload.as_object_mut().unwrap().remove("sidebar");
+
+        let dto: SettingsDto = serde_json::from_value(payload).unwrap();
+
+        assert!(AppSettings::from(dto).sidebar.pinned_folders().is_empty());
     }
 }

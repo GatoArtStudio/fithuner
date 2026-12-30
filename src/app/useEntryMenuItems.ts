@@ -1,0 +1,22 @@
+import type { ContextMenuItem } from "../shared/components/ContextMenu";
+import type { EntryReference } from "../file-operations";
+import { useClipboardMenuItems } from "../file-clipboard";
+import { useDirectoryBrowsing } from "../directory-browsing";
+import { usePinnedFolders } from "./usePinnedFolders";
+
+export function useEntryMenuItems(): (target: EntryReference | null) => ContextMenuItem[] {
+  const renderClipboardItems = useClipboardMenuItems();
+  const { isPinned, pin, unpin } = usePinnedFolders();
+  const currentFolderPath = useDirectoryBrowsing((state) => state.listing?.path ?? null);
+
+  return (target) => {
+    const clipboardItems = renderClipboardItems(target);
+    const folderPath = target ? (target.kind === "directory" ? target.path : null) : currentFolderPath;
+    if (folderPath === null) return clipboardItems;
+
+    const pinItem: ContextMenuItem = isPinned(folderPath)
+      ? { label: "Unpin from sidebar", onSelect: () => unpin(folderPath) }
+      : { label: "Pin to sidebar", onSelect: () => pin(folderPath) };
+    return [...clipboardItems, "separator", pinItem];
+  };
+}

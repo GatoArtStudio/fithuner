@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findDropTargetAt, highlightDropTarget, lastPathSegment } from "./drop-targets";
+import { findDropTargetAt, highlightDropTarget, isDropBlockedAt, lastPathSegment } from "./drop-targets";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -18,6 +18,15 @@ describe("drop targets", () => {
     document.elementFromPoint = vi.fn(() => document.getElementById("plain"));
 
     expect(findDropTargetAt(10, 10)).toBeNull();
+  });
+
+  it("reports a blocked area for the elements inside it and nothing else", () => {
+    document.body.innerHTML = '<section data-drop-blocked="true"><span id="inner">x</span></section><div id="plain"></div>';
+    document.elementFromPoint = vi.fn(() => document.getElementById("inner"));
+    expect(isDropBlockedAt(10, 10)).toBe(true);
+
+    document.elementFromPoint = vi.fn(() => document.getElementById("plain"));
+    expect(isDropBlockedAt(10, 10)).toBe(false);
   });
 
   it("highlights only the targets for the given path and clears previous highlights", () => {

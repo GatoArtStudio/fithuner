@@ -6,6 +6,8 @@ pub mod file_preview;
 pub mod file_transfer;
 pub mod folder_search;
 pub mod folder_watching;
+pub mod native_drag;
 pub mod places;
 pub mod settings;
 pub mod shared_kernel;
+pub mod trash_bin;

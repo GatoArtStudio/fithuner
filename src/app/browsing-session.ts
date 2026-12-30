@@ -2,6 +2,7 @@ import { createDirectoryBrowsingStore, type DirectoryBrowsingStore, type Directo
 import { createSearchStore, type SearchGateway, type SearchStore } from "../folder-search";
 import { createNavigationStore, type NavigationStore } from "../navigation";
 import type { SettingsStore } from "../settings";
+import { createTrashViewStore, type TrashViewStore } from "../trash-bin";
 import { bindSearch } from "./bind-search";
 import { bindSettings } from "./bind-settings";
 
@@ -10,6 +11,7 @@ export interface BrowsingSession {
   directoryBrowsingStore: DirectoryBrowsingStore;
   navigationStore: NavigationStore;
   searchStore: SearchStore;
+  trashViewStore: TrashViewStore;
   dispose: () => void;
 }
 
@@ -29,8 +31,12 @@ export function createBrowsingSessionFactory({
   return function createBrowsingSession(startPath?: string): BrowsingSession {
     const directoryBrowsingStore = createDirectoryBrowsingStore(directoryGateway);
     directoryBrowsingStore.getState().setShowHidden(settingsStore.getState().settings.browsing.showHiddenFiles);
+    const trashViewStore = createTrashViewStore();
     const navigationStore = createNavigationStore({
-      openDirectory: directoryBrowsingStore.getState().openDirectory,
+      openDirectory: (path) => {
+        trashViewStore.getState().close();
+        return directoryBrowsingStore.getState().openDirectory(path);
+      },
     });
     const searchStore = createSearchStore({
       gateway: searchGateway,
@@ -52,6 +58,7 @@ export function createBrowsingSessionFactory({
       directoryBrowsingStore,
       navigationStore,
       searchStore,
+      trashViewStore,
       dispose: () => {
         stopBindingSearch();
         stopBindingSettings();

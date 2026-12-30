@@ -48,10 +48,15 @@ export interface UpdateSettings {
   autoDownload: boolean;
 }
 
+export interface SidebarSettings {
+  pinnedFolders: string[];
+}
+
 export interface AppSettings {
   appearance: AppearanceSettings;
   browsing: BrowsingSettings;
   preview: PreviewSettings;
+  sidebar: SidebarSettings;
   updates: UpdateSettings;
 }
 
@@ -67,6 +72,7 @@ export interface SettingsPatch {
   appearance?: Partial<AppearanceSettings>;
   browsing?: Partial<BrowsingSettings>;
   preview?: PreviewPatch;
+  sidebar?: Partial<SidebarSettings>;
   updates?: Partial<UpdateSettings>;
 }
 
@@ -98,5 +104,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
       folder: { enabled: true },
     },
   },
+  sidebar: { pinnedFolders: [] },
   updates: { checkOnStartup: true, autoDownload: false },
 };

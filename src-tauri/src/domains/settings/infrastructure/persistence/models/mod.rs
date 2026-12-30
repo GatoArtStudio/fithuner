@@ -1,5 +1,6 @@
 mod preview_model;
 mod settings_model;
+mod sidebar_model;
 mod updates_model;
 
 pub use preview_model::{
@@ -7,4 +8,5 @@ pub use preview_model::{
     ToggleProviderModel,
 };
 pub use settings_model::{AppearanceModel, BrowsingModel, SettingsModel, ThemeModel};
+pub use sidebar_model::SidebarModel;
 pub use updates_model::UpdatesModel;
