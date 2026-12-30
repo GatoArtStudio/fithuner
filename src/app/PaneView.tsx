@@ -18,10 +18,18 @@ import {
   type SearchMatch,
   type SearchResultsHandle,
 } from "../folder-search";
-import { Breadcrumbs, NavigationControls, useHistoryMouseButtons, useNavigation } from "../navigation";
+import {
+  NavigationControls,
+  PathBar,
+  usePlaces,
+  useHistoryMouseButtons,
+  useNavigation,
+  type PathSubmitOutcome,
+} from "../navigation";
 import { SplitToggleButton, TabBar, useWorkspace } from "../workspace";
 import { TrashView, useTrash, useTrashView } from "../trash-bin";
 import type { BrowsingSession } from "./browsing-session";
+import { goToTypedPath } from "./go-to-typed-path";
 import { SessionProviders } from "./SessionProviders";
 import { TabTitle } from "./TabTitle";
 import styles from "./PaneView.module.css";
@@ -29,9 +37,10 @@ import styles from "./PaneView.module.css";
 interface PaneContentProps {
   paneId: string;
   isActive: boolean;
+  session: BrowsingSession;
 }
 
-function PaneContent({ paneId, isActive }: PaneContentProps) {
+function PaneContent({ paneId, isActive, session }: PaneContentProps) {
   const activatePane = useWorkspace((state) => state.activatePane);
   const navigateTo = useNavigation((state) => state.navigateTo);
   const openEntry = useFileOperations((state) => state.openEntry);
@@ -46,6 +55,8 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
   const openQuickLook = usePreview((state) => state.openQuickLook);
   const { isQuickLookEnabled } = usePreviewLayout();
   const resultsRef = useRef<SearchResultsHandle>(null);
+  const listAreaRef = useRef<HTMLDivElement>(null);
+  const homePath = usePlaces((state) => state.places.find((place) => place.kind === "home")?.path ?? null);
   const historyMouseButtons = useHistoryMouseButtons(isSearchOpen);
   const isTrashOpen = useTrashView((state) => state.isOpen);
   const reloadTrash = useTrash((state) => state.load);
@@ -73,6 +84,24 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
     else void openEntry(entry.path);
   }
 
+  function submitTypedPath(text: string, editId: number): Promise<PathSubmitOutcome> {
+    return goToTypedPath(text, {
+      directoryGateway: session.directoryGateway,
+      navigationStore: session.navigationStore,
+      directoryBrowsingStore: session.directoryBrowsingStore,
+      closeSearch,
+      homePath,
+      isCurrent: () => {
+        const navigation = session.navigationStore.getState();
+        return navigation.isEditingPath && navigation.pathEditId === editId;
+      },
+    });
+  }
+
+  function focusFileList() {
+    listAreaRef.current?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+  }
+
   return (
     <section
       className={styles.pane}
@@ -90,7 +119,12 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
       />
       <header className={styles.toolbar}>
         <NavigationControls onRefresh={isTrashOpen ? () => void reloadTrash() : undefined} />
-        {isTrashOpen ? <span className={styles.trashTitle}>Trash</span> : <Breadcrumbs />}
+        <PathBar
+          currentPath={currentFolderPath}
+          label={isTrashOpen ? "Trash" : undefined}
+          onSubmit={submitTypedPath}
+          onFinished={focusFileList}
+        />
         {!isTrashOpen && (
           <>
             <ShowHiddenToggle />
@@ -108,6 +142,7 @@ function PaneContent({ paneId, isActive }: PaneContentProps) {
         />
       )}
       <div
+        ref={listAreaRef}
         className={styles.listArea}
         data-drop-path={isSearchOpen || isTrashOpen ? undefined : (currentFolderPath ?? undefined)}
       >
@@ -159,7 +194,7 @@ export function PaneView({ paneId }: PaneViewProps) {
   if (!session) return null;
   return (
     <SessionProviders key={session.id} session={session}>
-      <PaneContent paneId={paneId} isActive={isActive} />
+      <PaneContent paneId={paneId} isActive={isActive} session={session} />
     </SessionProviders>
   );
 }

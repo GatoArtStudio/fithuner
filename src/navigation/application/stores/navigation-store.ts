@@ -12,9 +12,15 @@ import {
 
 export interface NavigationState {
   history: NavigationHistory;
+  /** The path bar is turned into a text field. Any navigation ends the editing. */
+  isEditingPath: boolean;
+  /** Changes on every start of editing, so a late answer can tell it belongs to an older edit. */
+  pathEditId: number;
   navigateTo: (path?: string) => Promise<void>;
   goBack: () => Promise<void>;
   goForward: () => Promise<void>;
+  startEditingPath: () => void;
+  stopEditingPath: () => void;
 }
 
 export type NavigationStore = StoreApi<NavigationState>;
@@ -39,18 +45,23 @@ export function createNavigationStore({ openDirectory }: NavigationDependencies)
       if (targetPath === null || target === get().history) return;
 
       const openedPath = await openDirectory(targetPath);
-      if (openedPath !== null) set({ history: target });
+      if (openedPath !== null) set({ history: target, isEditingPath: false });
     }
 
     return {
       history: EMPTY_HISTORY,
+      isEditingPath: false,
+      pathEditId: 0,
       navigateTo: async (path) => {
         const openedPath = await openDirectory(path);
-        if (openedPath !== null) set({ history: visit(get().history, openedPath) });
+        if (openedPath !== null) set({ history: visit(get().history, openedPath), isEditingPath: false });
       },
 
       goBack: () => moveInHistory(stepBack),
       goForward: () => moveInHistory(stepForward),
+
+      startEditingPath: () => set(({ pathEditId }) => ({ isEditingPath: true, pathEditId: pathEditId + 1 })),
+      stopEditingPath: () => set({ isEditingPath: false }),
     };
   });
 }

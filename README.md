@@ -3,7 +3,7 @@
 A cross-platform file explorer focused on UI and UX, built with Tauri, React and TypeScript.
 
 ## Highlights
-- Fast, virtualized folder browsing with sidebar places, breadcrumbs and back/forward history
+- Fast, virtualized folder browsing with sidebar places, an editable path bar and back/forward history
 - Pin any folder to the sidebar and put your pinned folders in the order you like
 - Trash in the sidebar: see what you deleted, restore it or delete it for good (Linux and Windows; on macOS it opens Finder)
 - Open, create, rename and trash files and folders, with a context menu and inline rename
@@ -67,6 +67,7 @@ pnpm tauri dev
 | `Ctrl+\` | Split view on / off |
 | `F6` | Switch to the other pane |
 | `Ctrl+F` | Search this folder and its subfolders |
+| `Ctrl+L` | Type a path in the path bar |
 | `Ctrl+K` / `Ctrl+Shift+P` | Command palette |
 | `Space` | Quick Look of the selected file (`↑` `↓` browse, `Space` or `Esc` close) |
 | `Alt+P` | Show or hide the preview panel |
@@ -76,6 +77,7 @@ pnpm tauri dev
 | `Esc` while dragging | Cancel the drag |
 
 ## Notes
+- The path bar works like Windows Explorer: click its empty area or press `Ctrl+L` to type a folder path (`~` and file URLs work too). `Enter` goes there, `Esc` cancels. Long paths hide their first folders behind a `…` button. See [Path bar](doc/path-bar.md).
 - Copied files go to the system clipboard, so you can paste them in other file managers. The "cut" state is only known to Fithuner: pasting cut files elsewhere copies them.
 - On Linux the clipboard works on X11 and Wayland. If the system clipboard is unavailable, Fithuner keeps the files in memory so copy and paste still work inside the app.
 - Dragging files out of Fithuner into other apps uses the operating system drag, see "Drag and drop". It has been tried on Linux (Wayland) only; Windows and macOS are untested.

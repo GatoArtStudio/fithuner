@@ -8,6 +8,7 @@ import { bindSettings } from "./bind-settings";
 
 export interface BrowsingSession {
   id: string;
+  directoryGateway: DirectoryGateway;
   directoryBrowsingStore: DirectoryBrowsingStore;
   navigationStore: NavigationStore;
   searchStore: SearchStore;
@@ -55,6 +56,7 @@ export function createBrowsingSessionFactory({
 
     return {
       id: `session-${++sessionCount}`,
+      directoryGateway,
       directoryBrowsingStore,
       navigationStore,
       searchStore,
