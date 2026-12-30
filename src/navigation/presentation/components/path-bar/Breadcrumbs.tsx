@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Icon } from "../../../../shared/icons/Icon";
-import { buildBreadcrumbs, type Breadcrumb } from "../../../domain/services/breadcrumbs";
+import { buildBreadcrumbs, type Breadcrumb, type ConnectionNameOf } from "../../../domain/services/breadcrumbs";
 import { useNavigation } from "../../context/NavigationContext";
 import { useBreadcrumbFit } from "./useBreadcrumbFit";
 import styles from "./Breadcrumbs.module.css";
@@ -8,6 +8,7 @@ import styles from "./Breadcrumbs.module.css";
 interface BreadcrumbsProps {
   currentPath: string | null;
   label?: string;
+  connectionNameOf?: ConnectionNameOf;
   onStartEditing: () => void;
 }
 
@@ -17,9 +18,12 @@ function Separator() {
   return <Icon name="chevron" size={CHEVRON_SIZE_PX} className={styles.separator} />;
 }
 
-export function Breadcrumbs({ currentPath, label, onStartEditing }: BreadcrumbsProps) {
+export function Breadcrumbs({ currentPath, label, connectionNameOf, onStartEditing }: BreadcrumbsProps) {
   const navigateTo = useNavigation((state) => state.navigateTo);
-  const breadcrumbs = useMemo(() => (currentPath === null ? [] : buildBreadcrumbs(currentPath)), [currentPath]);
+  const breadcrumbs = useMemo(
+    () => (currentPath === null ? [] : buildBreadcrumbs(currentPath, connectionNameOf)),
+    [currentPath, connectionNameOf],
+  );
   const { setBar, setMeasureRow, firstVisibleIndex } = useBreadcrumbFit(currentPath ?? "");
   const hasCrumbs = label === undefined;
 

@@ -25,6 +25,10 @@ export function EntryContextMenu({ renderExtraItems }: EntryContextMenuProps) {
   const { target } = request;
   const extraItems = renderExtraItems?.(target) ?? [];
   const extraSection: ContextMenuItem[] = extraItems.length > 0 ? [...extraItems, "separator"] : [];
+  if (request.readOnly) {
+    if (extraItems.length === 0) return null;
+    return <ContextMenu x={request.x} y={request.y} items={extraItems} onClose={close} />;
+  }
   const items: ContextMenuItem[] = target
     ? [
         ...(target.kind === "file"

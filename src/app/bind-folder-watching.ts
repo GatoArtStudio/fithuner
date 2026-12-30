@@ -1,4 +1,5 @@
 import type { FolderWatchGateway } from "../folder-watching";
+import { isRemoteLocation } from "../shared/locations";
 import type { SettingsStore } from "../settings";
 import type { WorkspaceStore } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
@@ -28,12 +29,15 @@ export function bindFolderWatching({
 
   function syncWatchedFolders() {
     const shouldWatch = settingsStore.getState().settings.browsing.watchFolders;
+    // Server paths never reach the backend: one of them makes the whole watch call fail.
     const folders = shouldWatch
       ? [
           ...new Set(
             sessions().flatMap((session) => session.directoryBrowsingStore.getState().listing?.path ?? []),
           ),
-        ].sort()
+        ]
+          .filter((folder) => !isRemoteLocation(folder))
+          .sort()
       : [];
     const signature = JSON.stringify(folders);
     if (signature === lastWatched) return;

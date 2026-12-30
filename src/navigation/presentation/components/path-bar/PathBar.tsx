@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useNavigation } from "../../context/NavigationContext";
+import type { ConnectionNameOf } from "../../../domain/services/breadcrumbs";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { PathInput } from "./PathInput";
 import styles from "./PathBar.module.css";
@@ -18,13 +19,23 @@ interface PathError {
 
 interface PathBarProps {
   currentPath: string | null;
+  /** The text the path field starts with. Defaults to the current path; a server shows its path on the server. */
+  editPath?: string | null;
+  connectionNameOf?: ConnectionNameOf;
   /** Shown instead of the breadcrumbs, for example "Trash". Editing still works and starts at the current path. */
   label?: string;
   onSubmit: (text: string, editId: number) => Promise<PathSubmitOutcome>;
   onFinished: () => void;
 }
 
-export function PathBar({ currentPath, label, onSubmit, onFinished }: PathBarProps) {
+export function PathBar({
+  currentPath,
+  editPath,
+  connectionNameOf,
+  label,
+  onSubmit,
+  onFinished,
+}: PathBarProps) {
   const isEditing = useNavigation((state) => state.isEditingPath);
   const editId = useNavigation((state) => state.pathEditId);
   const startEditingPath = useNavigation((state) => state.startEditingPath);
@@ -58,7 +69,7 @@ export function PathBar({ currentPath, label, onSubmit, onFinished }: PathBarPro
     <div className={styles.pathBar}>
       {isEditing ? (
         <PathInput
-          initialPath={currentPath ?? ""}
+          initialPath={(editPath === undefined ? currentPath : editPath) ?? ""}
           selectionId={editId}
           errorMessage={errorMessage}
           errorId={errorId}
@@ -68,7 +79,12 @@ export function PathBar({ currentPath, label, onSubmit, onFinished }: PathBarPro
           onBlur={cancelEditing}
         />
       ) : (
-        <Breadcrumbs currentPath={currentPath} label={label} onStartEditing={startEditingPath} />
+        <Breadcrumbs
+          currentPath={currentPath}
+          label={label}
+          connectionNameOf={connectionNameOf}
+          onStartEditing={startEditingPath}
+        />
       )}
       {isEditing && errorMessage !== null && (
         <p id={errorId} role="alert" className={styles.error}>

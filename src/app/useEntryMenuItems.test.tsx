@@ -77,6 +77,12 @@ describe("useEntryMenuItems", () => {
     expect(labels[labels.length - 1]).toBe("Unpin from sidebar");
   });
 
+  it("offers no items at all for a file on a server", async () => {
+    const { renderItems } = await setup();
+
+    expect(renderItems.current({ path: "remote://abc/var/www/index.html", kind: "file" })).toEqual([]);
+  });
+
   it("does not offer a pin item for a file", async () => {
     const { renderItems } = await setup();
 

@@ -1,4 +1,5 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
+import { isRemoteLocation } from "../../../shared/locations";
 import type { FileClipboardGateway } from "../ports/file-clipboard-gateway";
 
 export interface FileClipboardState {
@@ -50,7 +51,7 @@ export function createFileClipboardStore({
 
       paste: async (targetDirectory) => {
         const destinationDirectory = targetDirectory ?? directory.currentDirectoryPath();
-        if (destinationDirectory === null) return;
+        if (destinationDirectory === null || isRemoteLocation(destinationDirectory)) return;
 
         let clipboardFiles;
         try {

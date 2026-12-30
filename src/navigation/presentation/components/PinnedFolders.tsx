@@ -10,6 +10,7 @@ interface PinnedFoldersProps {
   currentPath: string | null;
   onUnpinFolder: (path: string) => void;
   onMovePinnedFolder: (path: string, step: PinnedFolderStep) => void;
+  labelOf?: (path: string) => string;
 }
 
 interface FolderMenu {
@@ -19,7 +20,13 @@ interface FolderMenu {
   y: number;
 }
 
-export function PinnedFolders({ folders, currentPath, onUnpinFolder, onMovePinnedFolder }: PinnedFoldersProps) {
+export function PinnedFolders({
+  folders,
+  currentPath,
+  onUnpinFolder,
+  onMovePinnedFolder,
+  labelOf = pinnedFolderLabel,
+}: PinnedFoldersProps) {
   const headingId = useId();
   const navigateTo = useNavigation((state) => state.navigateTo);
   const [menu, setMenu] = useState<FolderMenu | null>(null);
@@ -64,7 +71,7 @@ export function PinnedFolders({ folders, currentPath, onUnpinFolder, onMovePinne
         <SidebarItem
           key={path}
           icon="pin"
-          label={pinnedFolderLabel(path)}
+          label={labelOf(path)}
           labelClassName={styles.label}
           className={styles.folder}
           data-drop-path={path}

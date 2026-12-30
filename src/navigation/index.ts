@@ -10,6 +10,7 @@ export { NavigationControls } from "./presentation/components/NavigationControls
 export { NavigationProvider, useNavigation } from "./presentation/context/NavigationContext";
 export { PlacesProvider, usePlaces } from "./presentation/context/PlacesContext";
 export { Sidebar } from "./presentation/components/Sidebar";
+export { SidebarItem } from "./presentation/components/SidebarItem";
 export {
   MAX_PINNED_FOLDERS,
   isPinned,

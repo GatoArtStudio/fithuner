@@ -20,6 +20,7 @@ export type DirectoryErrorKind =
   | "notFound"
   | "permissionDenied"
   | "notADirectory"
+  | "notConnected"
   | "unexpected";
 
 export interface DirectoryError {

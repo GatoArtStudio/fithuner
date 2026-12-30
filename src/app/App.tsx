@@ -23,6 +23,7 @@ import {
   useClipboardShortcuts,
 } from "../file-clipboard";
 import {
+  selectTabLocation,
   useDirectoryBrowsing,
   useSelectedEntry,
   useSelectionCount,
@@ -45,10 +46,12 @@ import {
 import {
   PlacesProvider,
   Sidebar,
+  pinnedFolderLabel,
   usePathEditShortcut,
   usePlaces,
   useNavigationShortcuts,
 } from "../navigation";
+import { connectionIdOf, isRemoteLocation, serverPathOf } from "../shared/locations";
 import {
   SettingsButton,
   SettingsProvider,
@@ -58,6 +61,13 @@ import {
   useSettingsShortcut,
 } from "../settings";
 import { TrashConfirmationDialog, TrashProvider, useTrash, useTrashView } from "../trash-bin";
+import {
+  NetworkSection,
+  RemoteConnectionDialogs,
+  RemoteConnectionsProvider,
+  connectionNameOf,
+  useRemoteConnections,
+} from "../remote-connections";
 import { UndoProvider, useUndoShortcuts } from "../undo-history";
 import { WorkspaceProvider, useWorkspaceShortcuts } from "../workspace";
 import { DragAndDropProvider } from "../shared/drag-and-drop/DragAndDropContext";
@@ -90,6 +100,21 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   const loadSettings = useSettings((state) => state.load);
   const runStartupCheck = useUpdates((state) => state.runStartupCheck);
   const isSettingsOpen = useSettings((state) => state.isOpen);
+  const isServerShown = useDirectoryBrowsing((state) => {
+    const location = selectTabLocation(state);
+    return location !== null && isRemoteLocation(location);
+  });
+  const connections = useRemoteConnections((state) => state.connections);
+  const loadRemoteConnections = useRemoteConnections((state) => state.load);
+  const isConnectionDialogOpen = useRemoteConnections((state) => state.dialog !== null);
+  const pinnedLabelOf = useCallback(
+    (path: string) => {
+      const connectionId = connectionIdOf(path);
+      if (connectionId !== null && serverPathOf(path) === "/") return connectionNameOf(connections, connectionId);
+      return pinnedFolderLabel(path);
+    },
+    [connections],
+  );
   useApplyTheme();
   useSettingsShortcut();
   const selectedEntry = useSelectedEntry();
@@ -105,8 +130,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     if (isTrashOpen) void reloadTrash();
     else void refreshDirectory();
   }, [isTrashOpen, reloadTrash, refreshDirectory]);
-  const previewSource = isSearchOpen ? selectedResult : isTrashOpen ? null : selectedEntry;
-  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen ? 0 : directorySelectionCount;
+  const previewSource = isSearchOpen ? selectedResult : isTrashOpen || isServerShown ? null : selectedEntry;
+  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen || isServerShown ? 0 : directorySelectionCount;
   const previewLayout = usePreviewLayout();
   const previewTarget = useMemo<PreviewTarget | null>(
     () =>
@@ -121,17 +146,17 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   );
   const visibleEntries = useVisibleEntries();
   const selectOnly = useDirectoryBrowsing((state) => state.selectOnly);
-  usePreviewShortcuts(isSettingsOpen || isTrashOpen);
-  useSearchShortcuts(isSettingsOpen || isTrashOpen);
-  useCommandPaletteShortcuts(isSettingsOpen);
-  useNavigationShortcuts(isSettingsOpen || isSearchOpen, refreshOpenView);
+  usePreviewShortcuts(isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useSearchShortcuts(isSettingsOpen || isTrashOpen || isServerShown || isConnectionDialogOpen);
+  useCommandPaletteShortcuts(isSettingsOpen || isConnectionDialogOpen);
+  useNavigationShortcuts(isSettingsOpen || isSearchOpen || isConnectionDialogOpen, refreshOpenView);
   usePathEditShortcut(
-    isSettingsOpen || isDialogOpen || isTrashDialogOpen || isConflictDialogOpen || renamingPath !== null,
+    isSettingsOpen || isDialogOpen || isTrashDialogOpen || isConflictDialogOpen || renamingPath !== null || isConnectionDialogOpen,
   );
-  useWorkspaceShortcuts(isSettingsOpen);
-  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
-  useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen);
-  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
+  useWorkspaceShortcuts(isSettingsOpen || isConnectionDialogOpen);
+  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
+  useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
+  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
 
   useEffect(() => {
     let isDisposed = false;
@@ -165,6 +190,10 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   }, [loadPlaces]);
 
   useEffect(() => {
+    void loadRemoteConnections();
+  }, [loadRemoteConnections]);
+
+  useEffect(() => {
     void loadTrashAvailability();
   }, [loadTrashAvailability]);
 
@@ -193,6 +222,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
           onUnpinFolder={pinning.unpin}
           onMovePinnedFolder={pinning.move}
           trash={{ isOpen: isTrashOpen, onOpen: openTrash }}
+          network={<NetworkSection />}
+          pinnedFolderLabelOf={pinnedLabelOf}
         />
         <main className={styles.main}>
           <div
@@ -207,6 +238,7 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
               target={previewTarget}
               selectionCount={selectionCount}
               onOpenExternally={(path) => void openEntry(path)}
+              isUnavailable={isServerShown}
             />
           </div>
         </main>
@@ -219,6 +251,7 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
       <EntryContextMenu renderExtraItems={renderEntryMenuItems} />
       <DeleteConfirmationDialog />
       <TrashConfirmationDialog />
+      <RemoteConnectionDialogs />
       <ConflictDialog />
       <CommandPalette />
       <QuickLook
@@ -239,6 +272,7 @@ export function App() {
 
   return (
     <ToastProvider store={application.toastStore}>
+      <RemoteConnectionsProvider store={application.remoteConnectionsStore}>
       <SettingsProvider store={application.settingsStore}>
       <CommandPaletteProvider store={application.commandPaletteStore}>
       <UpdatesProvider store={application.updatesStore}>
@@ -271,6 +305,7 @@ export function App() {
       </UpdatesProvider>
       </CommandPaletteProvider>
       </SettingsProvider>
+      </RemoteConnectionsProvider>
     </ToastProvider>
   );
 }

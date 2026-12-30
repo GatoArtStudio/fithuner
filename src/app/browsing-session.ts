@@ -1,6 +1,7 @@
 import { createDirectoryBrowsingStore, type DirectoryBrowsingStore, type DirectoryGateway } from "../directory-browsing";
 import { createSearchStore, type SearchGateway, type SearchStore } from "../folder-search";
 import { createNavigationStore, type NavigationStore } from "../navigation";
+import { isRemoteLocation } from "../shared/locations";
 import type { SettingsStore } from "../settings";
 import { createTrashViewStore, type TrashViewStore } from "../trash-bin";
 import { bindSearch } from "./bind-search";
@@ -41,7 +42,10 @@ export function createBrowsingSessionFactory({
     });
     const searchStore = createSearchStore({
       gateway: searchGateway,
-      currentDirectoryPath: () => directoryBrowsingStore.getState().listing?.path ?? null,
+      currentDirectoryPath: () => {
+        const folder = directoryBrowsingStore.getState().listing?.path ?? null;
+        return folder !== null && isRemoteLocation(folder) ? null : folder;
+      },
     });
 
     const stopBindingSearch = bindSearch({ searchStore, directoryBrowsingStore });
@@ -50,7 +54,8 @@ export function createBrowsingSessionFactory({
       .getState()
       .navigateTo(startPath)
       .then(() => {
-        const hasNothingOpen = directoryBrowsingStore.getState().listing === null;
+        const { listing, disconnectedPath } = directoryBrowsingStore.getState();
+        const hasNothingOpen = listing === null && disconnectedPath === null;
         if (startPath !== undefined && hasNothingOpen) void navigationStore.getState().navigateTo(undefined);
       });
 
