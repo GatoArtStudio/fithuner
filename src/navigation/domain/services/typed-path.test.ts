@@ -3,7 +3,6 @@ import {
   findEntryByName,
   nameOfPath,
   normalizeAbsolutePath,
-  parentPathOf,
   pathStyleOf,
   unwrapTypedPath,
 } from "./typed-path";
@@ -107,21 +106,6 @@ describe("normalizeAbsolutePath on Windows", () => {
     expect(normalizeAbsolutePath("\\\\server", "windows")).toBeNull();
     expect(normalizeAbsolutePath("\\Users", "windows")).toBeNull();
     expect(normalizeAbsolutePath("C:folder", "windows")).toBeNull();
-  });
-});
-
-describe("parentPathOf", () => {
-  it("finds the POSIX parent and stops at the root", () => {
-    expect(parentPathOf("/home/user/file.txt", "posix")).toBe("/home/user");
-    expect(parentPathOf("/home", "posix")).toBe("/");
-    expect(parentPathOf("/", "posix")).toBeNull();
-  });
-
-  it("keeps the drive root and the UNC root", () => {
-    expect(parentPathOf("C:\\file.txt", "windows")).toBe("C:\\");
-    expect(parentPathOf("C:\\Users\\me", "windows")).toBe("C:\\Users");
-    expect(parentPathOf("\\\\server\\share\\file", "windows")).toBe("\\\\server\\share\\");
-    expect(parentPathOf("C:\\", "windows")).toBeNull();
   });
 });
 

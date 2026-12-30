@@ -69,3 +69,13 @@ describe("pinned folders", () => {
     expect(pinnedFolderLabel("C:\\")).toBe("C:\\");
   });
 });
+
+describe("pinnedFolderLabel for a remote location", () => {
+  it("labels a remote root with its connection id", () => {
+    expect(pinnedFolderLabel("remote://abc/")).toBe("abc");
+  });
+
+  it("labels a remote folder with its last segment", () => {
+    expect(pinnedFolderLabel("remote://abc/var/www")).toBe("www");
+  });
+});

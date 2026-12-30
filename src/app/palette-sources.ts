@@ -1,6 +1,7 @@
 import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
-import { fileNameOf, type FileOperationsStore } from "../file-operations";
+import type { FileOperationsStore } from "../file-operations";
+import { nameOf } from "../shared/locations";
 import type { PreviewStore } from "../file-preview";
 import {
   isPinned,
@@ -227,7 +228,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     .slice(0, RECENT_FOLDERS_LIMIT);
   const recentItems: PaletteItem[] = recentPaths.map((path) => ({
     id: `recent:${path}`,
-    title: `Go to ${fileNameOf(path) || path}`,
+    title: `Go to ${nameOf(path) || path}`,
     subtitle: `Recent: ${path}`,
     group: "places",
     keywords: [path],
@@ -257,7 +258,7 @@ function buildTypedTextItems(stores: PaletteStores, query: string): PaletteItem[
     ];
   }
 
-  const folderName = fileNameOf(session.directoryBrowsingStore.getState().listing?.path ?? "/") || "this folder";
+  const folderName = nameOf(session.directoryBrowsingStore.getState().listing?.path ?? "/") || "this folder";
   return [
     {
       id: "search-for-text",

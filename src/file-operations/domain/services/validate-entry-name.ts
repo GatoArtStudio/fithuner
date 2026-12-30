@@ -15,7 +15,3 @@ export function validateEntryName(name: string): string | null {
   if (name.endsWith(".") || name.endsWith(" ")) return "The name cannot end with a dot or a space";
   return null;
 }
-
-export function fileNameOf(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}

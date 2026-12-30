@@ -6,7 +6,8 @@ import type {
   FileOperationEvent,
   NewEntryKind,
 } from "../../domain/entities/file-operation";
-import { fileNameOf, validateEntryName } from "../../domain/services/validate-entry-name";
+import { validateEntryName } from "../../domain/services/validate-entry-name";
+import { nameOf } from "../../../shared/locations";
 import type { FileOperationsGateway } from "../ports/file-operations-gateway";
 
 export interface ContextMenuRequest {
@@ -72,7 +73,7 @@ export function createFileOperationsStore({
     if (!firstFailure) return;
     const extraCount = outcome.failed.length - 1;
     const suffix = extraCount > 0 ? ` (and ${extraCount} more)` : "";
-    notifyError(`Could not ${action} "${fileNameOf(firstFailure.path)}": ${firstFailure.error.message}${suffix}`);
+    notifyError(`Could not ${action} "${nameOf(firstFailure.path)}": ${firstFailure.error.message}${suffix}`);
   }
 
   async function removeEntries(
@@ -135,7 +136,7 @@ export function createFileOperationsStore({
     commitRename: async (newName) => {
       const path = get().renamingPath;
       if (path === null) return;
-      if (newName === fileNameOf(path)) {
+      if (newName === nameOf(path)) {
         set({ renamingPath: null, renameError: null });
         return;
       }

@@ -4,8 +4,6 @@ const FILE_URL_PREFIX = "file://";
 const WINDOWS_DRIVE_PATH = /^([A-Za-z]):(?:\\(.*))?$/;
 const WINDOWS_DRIVE_START = /^[A-Za-z]:([\\/]|$)/;
 const WINDOWS_UNC_PATH = /^\\\\([^\\]+)\\([^\\]+)(?:\\(.*))?$/;
-const WINDOWS_DRIVE_ROOT = /^[A-Z]:\\$/;
-const WINDOWS_UNC_ROOT = /^\\\\[^\\]+\\[^\\]+\\$/;
 
 /** Turns what the user typed into a path: trims it, drops one pair of quotes and decodes a file:// URL. */
 export function unwrapTypedPath(text: string): string {
@@ -85,22 +83,6 @@ function resolveSegments(parts: string[]): string[] {
     else resolved.push(part);
   }
   return resolved;
-}
-
-/** The folder that contains a normalized path, or null for a root. */
-export function parentPathOf(path: string, style: PathStyle): string | null {
-  if (style === "posix") {
-    if (path === "/") return null;
-    const separatorIndex = path.lastIndexOf("/");
-    return separatorIndex === 0 ? "/" : path.slice(0, separatorIndex);
-  }
-
-  if (WINDOWS_DRIVE_ROOT.test(path) || WINDOWS_UNC_ROOT.test(path)) return null;
-  const separatorIndex = path.lastIndexOf("\\");
-  if (separatorIndex < 0) return null;
-  const withSeparator = path.slice(0, separatorIndex + 1);
-  if (WINDOWS_DRIVE_ROOT.test(withSeparator) || WINDOWS_UNC_ROOT.test(withSeparator)) return withSeparator;
-  return path.slice(0, separatorIndex);
 }
 
 /** The last name of a normalized path, such as "notes.txt" for "/home/notes.txt". */
