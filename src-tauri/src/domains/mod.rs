@@ -10,3 +10,4 @@ pub mod native_drag;
 pub mod places;
 pub mod settings;
 pub mod shared_kernel;
+pub mod trash_bin;

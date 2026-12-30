@@ -8,6 +8,7 @@ import { createPreviewStore } from "../file-preview";
 import { createSearchStore } from "../folder-search";
 import { createNavigationStore, createPlacesStore } from "../navigation";
 import { createSettingsStore } from "../settings";
+import { createTrashStore, createTrashViewStore } from "../trash-bin";
 import { createUndoStore } from "../undo-history";
 import { createWorkspaceStore, selectActiveSession } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
@@ -27,7 +28,14 @@ function createSecondSession(startPath: string): BrowsingSession {
     currentDirectoryPath: () => directoryBrowsingStore.getState().listing?.path ?? null,
   });
   void navigationStore.getState().navigateTo(startPath);
-  return { id: `other-${startPath}`, directoryBrowsingStore, navigationStore, searchStore, dispose: () => {} };
+  return {
+    id: `other-${startPath}`,
+    directoryBrowsingStore,
+    navigationStore,
+    searchStore,
+    trashViewStore: createTrashViewStore(),
+    dispose: () => {},
+  };
 }
 
 async function createStores() {
@@ -64,6 +72,7 @@ async function createStores() {
     directoryBrowsingStore,
     navigationStore,
     searchStore,
+    trashViewStore: createTrashViewStore(),
     dispose: () => {},
   };
   let createdSessions = 0;
@@ -86,9 +95,22 @@ async function createStores() {
     currentDirectoryPath: () => null,
     notify: vi.fn(),
   });
+  const trashStore = createTrashStore({
+    gateway: {
+      isTrashViewAvailable: vi.fn().mockResolvedValue(true),
+      listTrash: vi.fn().mockResolvedValue([]),
+      restoreEntries: vi.fn(),
+      purgeEntries: vi.fn(),
+      openSystemTrash: vi.fn(),
+    },
+    onRestored: vi.fn(),
+    notify: vi.fn(),
+  });
   const stores: PaletteStores = {
     activeSession: () => selectActiveSession(workspaceStore.getState()),
     notify: vi.fn(),
+    trashStore,
+    openTrash: vi.fn(),
     workspaceStore,
     fileTransferStore,
     undoStore: createUndoStore({
@@ -416,5 +438,100 @@ describe("buildPaletteItems", () => {
 
       expect(undo).toHaveBeenCalled();
     });
+  });
+});
+
+describe("buildPaletteItems while the trash is shown", () => {
+  const FOLDER_COMMAND_TITLES = [
+    "New folder",
+    "New file",
+    "Rename",
+    "Move to trash",
+    "Delete permanently",
+    "Copy",
+    "Cut",
+    "Paste",
+    "Refresh",
+    "Show hidden files",
+    "Search in this folder",
+    "Sort by name",
+    "Sort by size",
+    "Sort by modified date",
+    "Sort by type",
+    "Pin this folder to the sidebar",
+    "Copy to the other pane",
+    "Move to the other pane",
+  ];
+
+  it("hides every command that depends on the hidden folder or its selection", async () => {
+    const stores = await createStores();
+    stores.directoryBrowsingStore.getState().selectOnly("/home/ana/a.txt");
+    stores.trashViewStore.getState().open();
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    for (const title of FOLDER_COMMAND_TITLES) expect(items).not.toContain(title);
+  });
+
+  it("offers Open trash, and Empty trash once the list has entries", async () => {
+    const stores = await createStores();
+    stores.trashViewStore.getState().open();
+    expect(titles(buildPaletteItems(stores, ""))).not.toContain("Empty trash");
+
+    stores.trashStore.setState({
+      entries: [
+        { id: "t1", name: "old.txt", originalPath: "/x/old.txt", originalParentPath: "/x", deletedAtMillis: null, kind: "file", sizeInBytes: 1 },
+      ],
+    });
+    const items = buildPaletteItems(stores, "");
+
+    expect(titles(items)).toContain("Open trash");
+    expect(titles(items)).toContain("Empty trash");
+  });
+
+  it("does not offer Empty trash while the list is in an error state", async () => {
+    const stores = await createStores();
+    stores.trashViewStore.getState().open();
+    stores.trashStore.setState({
+      status: "error",
+      entries: [
+        { id: "t1", name: "old.txt", originalPath: "/x/old.txt", originalParentPath: "/x", deletedAtMillis: null, kind: "file", sizeInBytes: 1 },
+      ],
+    });
+
+    expect(titles(buildPaletteItems(stores, ""))).not.toContain("Empty trash");
+  });
+
+  it("asks to empty the trash through the store, so the confirmation still comes first", async () => {
+    const stores = await createStores();
+    stores.trashViewStore.getState().open();
+    stores.trashStore.setState({
+      entries: [
+        { id: "t1", name: "old.txt", originalPath: "/x/old.txt", originalParentPath: "/x", deletedAtMillis: null, kind: "file", sizeInBytes: 1 },
+      ],
+    });
+
+    find(buildPaletteItems(stores, ""), "command:empty-trash")?.run();
+
+    expect(stores.trashStore.getState().pendingPurge).toEqual({ ids: ["t1"], isEmptying: true });
+  });
+
+  it("does not copy or move the selection into another pane that shows the trash", async () => {
+    const stores = await createStores();
+    stores.workspaceStore.getState().toggleSplit();
+    await vi.waitFor(() => {
+      const [, second] = stores.workspaceStore.getState().workspace.panes;
+      expect(stores.workspaceStore.getState().sessions[second.tabs[0].sessionId].directoryBrowsingStore.getState().listing).not.toBeNull();
+    });
+    stores.directoryBrowsingStore.getState().selectOnly("/home/ana/a.txt");
+    const { workspace, sessions } = stores.workspaceStore.getState();
+    const otherPane = workspace.panes.find((pane) => pane.id !== workspace.activePaneId);
+    if (!otherPane) throw new Error("The split view has no other pane");
+    sessions[otherPane.tabs[0].sessionId].trashViewStore.getState().open();
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    expect(items).not.toContain("Copy to the other pane");
+    expect(items).not.toContain("Move to the other pane");
   });
 });

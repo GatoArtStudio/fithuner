@@ -83,6 +83,28 @@ describe("browsing session", () => {
     expect(second.searchStore.getState().isOpen).toBe(true);
   });
 
+  it("closes the trash view on every navigation, even to the folder it already shows", async () => {
+    const { createSession } = setup();
+    const session = createSession("/a");
+    await vi.waitFor(() => expect(folderOf(session)).toBe("/a"));
+    session.trashViewStore.getState().open();
+
+    await session.navigationStore.getState().navigateTo("/a");
+
+    expect(session.trashViewStore.getState().isOpen).toBe(false);
+  });
+
+  it("keeps the trash view open when the folder is refreshed", async () => {
+    const { createSession } = setup();
+    const session = createSession("/a");
+    await vi.waitFor(() => expect(folderOf(session)).toBe("/a"));
+    session.trashViewStore.getState().open();
+
+    await session.directoryBrowsingStore.getState().refresh();
+
+    expect(session.trashViewStore.getState().isOpen).toBe(true);
+  });
+
   it("applies the show hidden setting to every session, including new ones", async () => {
     const { createSession, settingsStore } = setup();
     const first = createSession();

@@ -16,7 +16,12 @@ async function renderPinnedFolders(folders: string[], currentPath = "/home/ana")
   const view = render(
     <DirectoryBrowsingProvider store={directoryBrowsingStore}>
       <NavigationProvider store={navigationStore}>
-        <PinnedFolders folders={folders} onUnpinFolder={onUnpinFolder} onMovePinnedFolder={onMovePinnedFolder} />
+        <PinnedFolders
+          folders={folders}
+          currentPath={directoryBrowsingStore.getState().listing?.path ?? null}
+          onUnpinFolder={onUnpinFolder}
+          onMovePinnedFolder={onMovePinnedFolder}
+        />
       </NavigationProvider>
     </DirectoryBrowsingProvider>,
   );

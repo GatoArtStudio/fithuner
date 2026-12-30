@@ -47,6 +47,12 @@ use domains::settings::application::{
     LoadSettings, LoadSettingsUseCase, SaveSettings, SaveSettingsUseCase,
 };
 use domains::settings::infrastructure::JsonSettingsRepository;
+use domains::trash_bin::application::{
+    IsTrashViewAvailable, IsTrashViewAvailableUseCase, ListTrash, ListTrashUseCase,
+    OpenSystemTrash, OpenSystemTrashUseCase, PurgeTrashedEntries, PurgeTrashedEntriesUseCase,
+    RestoreTrashedEntries, RestoreTrashedEntriesUseCase,
+};
+use domains::trash_bin::infrastructure::{SystemTrashOpener, TrashCrateBin};
 use interface::tauri::app_updates::commands::DownloadInProgress;
 use interface::tauri::folder_watching::commands::FOLDER_CHANGED_EVENT;
 use interface::tauri::folder_watching::dtos::FolderChangedDto;
@@ -77,6 +83,17 @@ pub fn run() {
         Arc::new(MoveEntries::new(entry_writer.clone()));
     let delete_entries_permanently: Arc<dyn DeleteEntriesPermanentlyUseCase> =
         Arc::new(DeleteEntriesPermanently::new(entry_writer));
+
+    let trash_bin = Arc::new(TrashCrateBin);
+    let is_trash_view_available: Arc<dyn IsTrashViewAvailableUseCase> =
+        Arc::new(IsTrashViewAvailable::new(trash_bin.clone()));
+    let list_trash: Arc<dyn ListTrashUseCase> = Arc::new(ListTrash::new(trash_bin.clone()));
+    let restore_trashed_entries: Arc<dyn RestoreTrashedEntriesUseCase> =
+        Arc::new(RestoreTrashedEntries::new(trash_bin.clone()));
+    let purge_trashed_entries: Arc<dyn PurgeTrashedEntriesUseCase> =
+        Arc::new(PurgeTrashedEntries::new(trash_bin));
+    let open_system_trash: Arc<dyn OpenSystemTrashUseCase> =
+        Arc::new(OpenSystemTrash::new(Arc::new(SystemTrashOpener)));
 
     let transfer_entries: Arc<dyn TransferEntriesUseCase> =
         Arc::new(TransferEntries::new(Arc::new(StdTransferFileSystem)));
@@ -181,7 +198,12 @@ pub fn run() {
         .manage(read_text_preview)
         .manage(summarize_folder)
         .manage(search_folder)
-        .manage(search_sessions);
+        .manage(search_sessions)
+        .manage(is_trash_view_available)
+        .manage(list_trash)
+        .manage(restore_trashed_entries)
+        .manage(purge_trashed_entries)
+        .manage(open_system_trash);
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -214,7 +236,12 @@ pub fn run() {
             interface::tauri::folder_search::commands::start_search,
             interface::tauri::folder_search::commands::cancel_search,
             interface::tauri::folder_watching::commands::watch_folders,
-            interface::tauri::native_drag::commands::start_native_drag
+            interface::tauri::native_drag::commands::start_native_drag,
+            interface::tauri::trash_bin::commands::is_trash_view_available,
+            interface::tauri::trash_bin::commands::list_trash,
+            interface::tauri::trash_bin::commands::restore_trashed_entries,
+            interface::tauri::trash_bin::commands::purge_trashed_entries,
+            interface::tauri::trash_bin::commands::open_system_trash
         ])
         .run(::tauri::generate_context!())
         .expect("error while running tauri application");

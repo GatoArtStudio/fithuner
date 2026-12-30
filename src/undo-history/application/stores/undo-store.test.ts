@@ -85,6 +85,21 @@ describe("undo store", () => {
     });
   });
 
+  it("leaves the history untouched while the guard blocks it", async () => {
+    const gateway: UndoGateway = {
+      moveEntries: vi.fn().mockResolvedValue(ok),
+      trashEntries: vi.fn().mockResolvedValue(ok),
+      restoreEntries: vi.fn().mockResolvedValue(ok),
+    };
+    const store = createUndoStore({ gateway, afterChange: vi.fn(), notify: vi.fn(), isBlocked: () => true });
+    store.getState().record({ type: "create", path: "/docs/one" });
+
+    await store.getState().undo();
+
+    expect(gateway.trashEntries).not.toHaveBeenCalled();
+    expect(store.getState().history.undoable).toHaveLength(1);
+  });
+
   it("walks back through several actions in reverse order", async () => {
     const { store, gateway } = setup();
     store.getState().record({ type: "create", path: "/docs/one" });

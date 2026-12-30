@@ -9,3 +9,4 @@ pub mod folder_watching;
 pub mod native_drag;
 pub mod places;
 pub mod settings;
+pub mod trash_bin;

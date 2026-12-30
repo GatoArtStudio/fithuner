@@ -1,0 +1,11 @@
+export { createTrashStore } from "./application/stores/trash-store";
+export type { TrashStore, TrashState, TrashStatus } from "./application/stores/trash-store";
+export { createTrashViewStore } from "./application/stores/trash-view-store";
+export type { TrashViewStore, TrashViewState } from "./application/stores/trash-view-store";
+export type { TrashGateway } from "./application/ports/trash-gateway";
+export { tauriTrashGateway } from "./infrastructure/gateways/tauri/tauri-trash-gateway";
+export type { TrashedEntry } from "./domain/entities/trashed-entry";
+export { TrashProvider, useTrash } from "./presentation/context/TrashContext";
+export { TrashViewProvider, useTrashView } from "./presentation/context/TrashViewContext";
+export { TrashView } from "./presentation/components/TrashView";
+export { TrashConfirmationDialog } from "./presentation/components/TrashConfirmationDialog";

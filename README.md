@@ -5,6 +5,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 ## Highlights
 - Fast, virtualized folder browsing with sidebar places, breadcrumbs and back/forward history
 - Pin any folder to the sidebar and put your pinned folders in the order you like
+- Trash in the sidebar: see what you deleted, restore it or delete it for good (Linux and Windows; on macOS it opens Finder)
 - Open, create, rename and trash files and folders, with a context menu and inline rename
 - Copy, cut, paste and move with progress, cancellation and conflict resolution (replace, skip, keep both)
 - Drag and drop between folders, the sidebar and breadcrumbs, and drop files from other apps to copy them
@@ -53,6 +54,7 @@ pnpm tauri dev
 | `F2` | Rename selected entry |
 | `Delete` | Move selection to trash |
 | `Shift+Delete` | Delete selection permanently (asks first) |
+| `Delete` in the trash | Delete the selected items for good (asks first) |
 | `Ctrl+Shift+N` | New folder |
 | `Ctrl+Alt+N` | New file |
 | `Menu` / `Shift+F10` / right click | Context menu |
@@ -87,6 +89,12 @@ pnpm tauri dev
 ## Pinned folders
 - Right click a folder and choose "Pin to sidebar", or right click an empty area to pin the folder you are in. The command palette can do it too.
 - Right click a pinned folder to move it up or down, or to unpin it. You can drop files on it like on any other folder.
+
+## Trash
+- "Trash" in the sidebar shows the system trash in the active pane, with the last deleted items first. Going to any folder closes it.
+- Select items (`Ctrl` + click for several, `Ctrl+A` for all) and choose "Restore" or "Delete permanently". "Empty trash" deletes everything on the list. Deleting for good always asks first and cannot be undone.
+- Restoring never overwrites: if an item with that name already exists in the original folder, you get a message and the item stays in the trash.
+- On macOS, "Trash" opens the trash in Finder.
 
 ## Tabs and split view
 - Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.
