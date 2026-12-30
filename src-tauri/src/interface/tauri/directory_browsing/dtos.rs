@@ -20,7 +20,7 @@ impl From<FileEntry> for FileEntryDto {
     fn from(entry: FileEntry) -> Self {
         Self {
             name: entry.name,
-            path: entry.path.to_string_lossy().into_owned(),
+            path: entry.path.to_string(),
             kind: match entry.kind {
                 FileEntryKind::File => "file",
                 FileEntryKind::Directory => "directory",
@@ -44,10 +44,8 @@ pub struct DirectoryListingDto {
 impl From<DirectoryListing> for DirectoryListingDto {
     fn from(listing: DirectoryListing) -> Self {
         Self {
-            path: listing.path.to_string_lossy().into_owned(),
-            parent_path: listing
-                .parent_path
-                .map(|path| path.to_string_lossy().into_owned()),
+            path: listing.path.to_string(),
+            parent_path: listing.parent_path.map(|path| path.to_string()),
             entries: listing.entries.into_iter().map(Into::into).collect(),
         }
     }

@@ -1,5 +1,5 @@
 import { useStore } from "zustand";
-import { fileNameOf } from "../file-operations";
+import { nameOf } from "../shared/locations";
 import { useWorkspace } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
 
@@ -14,5 +14,5 @@ export function TabTitle({ sessionId }: TabTitleProps) {
 
   if (isTrashOpen) return "Trash";
   if (path === null) return "Loading…";
-  return fileNameOf(path) || path;
+  return nameOf(path) || path;
 }

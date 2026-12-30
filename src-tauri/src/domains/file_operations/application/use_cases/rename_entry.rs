@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domains::file_operations::application::ports::{EntryWriterPort, RenameEntryUseCase};
 use crate::domains::file_operations::domain::{EntryName, FileOperationError};
+use crate::domains::shared_kernel::location::Location;
 
 pub struct RenameEntry {
     entry_writer: Arc<dyn EntryWriterPort>,
@@ -15,19 +15,19 @@ impl RenameEntry {
 }
 
 impl RenameEntryUseCase for RenameEntry {
-    fn execute(&self, path: &Path, new_name: &str) -> Result<PathBuf, FileOperationError> {
+    fn execute(&self, path: &Location, new_name: &str) -> Result<Location, FileOperationError> {
         let new_name = EntryName::parse(new_name)?;
         let parent_directory = path.parent().ok_or(FileOperationError::NotFound)?;
-        let target_path = parent_directory.join(new_name.as_str());
+        let target_path = parent_directory.join(new_name.as_str())?;
 
-        if target_path == path {
+        if target_path == *path {
             return Ok(target_path);
         }
         let only_changes_letter_case = path
             .file_name()
             .and_then(|current_name| current_name.to_str())
             .is_some_and(|current_name| current_name.eq_ignore_ascii_case(new_name.as_str()));
-        if !only_changes_letter_case && self.entry_writer.entry_exists(&target_path) {
+        if !only_changes_letter_case && self.entry_writer.entry_exists(&target_path)? {
             return Err(FileOperationError::AlreadyExists);
         }
 
@@ -38,8 +38,14 @@ impl RenameEntryUseCase for RenameEntry {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::domains::file_operations::application::use_cases::fake_ports::InMemoryEntries;
+
+    fn local(path: &str) -> Location {
+        Location::from(PathBuf::from(path))
+    }
 
     fn use_case(entries: &[&str]) -> (RenameEntry, Arc<InMemoryEntries>) {
         let store = Arc::new(InMemoryEntries::with_entries(entries));
@@ -50,9 +56,9 @@ mod tests {
     fn renames_an_entry_inside_its_folder() {
         let (use_case, store) = use_case(&["/docs/a.txt"]);
 
-        let renamed = use_case.execute(Path::new("/docs/a.txt"), "b.txt").unwrap();
+        let renamed = use_case.execute(&local("/docs/a.txt"), "b.txt").unwrap();
 
-        assert_eq!(renamed, PathBuf::from("/docs/b.txt"));
+        assert_eq!(renamed, local("/docs/b.txt"));
         assert!(store.contains("/docs/b.txt") && !store.contains("/docs/a.txt"));
     }
 
@@ -61,7 +67,7 @@ mod tests {
         let (use_case, _) = use_case(&["/docs/a.txt", "/docs/b.txt"]);
 
         let error = use_case
-            .execute(Path::new("/docs/a.txt"), "b.txt")
+            .execute(&local("/docs/a.txt"), "b.txt")
             .unwrap_err();
 
         assert_eq!(error, FileOperationError::AlreadyExists);
@@ -71,9 +77,7 @@ mod tests {
     fn rejects_invalid_names_before_touching_the_file_system() {
         let (use_case, store) = use_case(&["/docs/a.txt"]);
 
-        let error = use_case
-            .execute(Path::new("/docs/a.txt"), "a/b")
-            .unwrap_err();
+        let error = use_case.execute(&local("/docs/a.txt"), "a/b").unwrap_err();
 
         assert!(matches!(error, FileOperationError::InvalidName(_)));
         assert!(store.contains("/docs/a.txt"));
@@ -83,9 +87,9 @@ mod tests {
     fn keeps_the_entry_untouched_when_the_name_does_not_change() {
         let (use_case, store) = use_case(&["/docs/a.txt"]);
 
-        let renamed = use_case.execute(Path::new("/docs/a.txt"), "a.txt").unwrap();
+        let renamed = use_case.execute(&local("/docs/a.txt"), "a.txt").unwrap();
 
-        assert_eq!(renamed, PathBuf::from("/docs/a.txt"));
+        assert_eq!(renamed, local("/docs/a.txt"));
         assert!(store.contains("/docs/a.txt"));
     }
 
@@ -93,8 +97,8 @@ mod tests {
     fn allows_changing_only_the_letter_case() {
         let (use_case, _) = use_case(&["/docs/a.txt"]);
 
-        let renamed = use_case.execute(Path::new("/docs/a.txt"), "A.txt").unwrap();
+        let renamed = use_case.execute(&local("/docs/a.txt"), "A.txt").unwrap();
 
-        assert_eq!(renamed, PathBuf::from("/docs/A.txt"));
+        assert_eq!(renamed, local("/docs/A.txt"));
     }
 }

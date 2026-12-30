@@ -1,8 +1,8 @@
-use std::path::Path;
 use std::sync::Arc;
 
 use crate::domains::file_preview::application::ports::{PreviewSourcePort, SummarizeFolderUseCase};
 use crate::domains::file_preview::domain::{FilePreviewError, FolderSummary, FolderWalkLimits};
+use crate::domains::shared_kernel::location::Location;
 
 pub struct SummarizeFolder {
     source: Arc<dyn PreviewSourcePort>,
@@ -15,13 +15,15 @@ impl SummarizeFolder {
 }
 
 impl SummarizeFolderUseCase for SummarizeFolder {
-    fn execute(&self, path: &Path) -> Result<FolderSummary, FilePreviewError> {
+    fn execute(&self, path: &Location) -> Result<FolderSummary, FilePreviewError> {
         self.source.walk_folder(path, &FolderWalkLimits::default())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::domains::file_preview::application::use_cases::fake_preview_source::FakePreviewSource;
 
@@ -36,7 +38,7 @@ mod tests {
         let source = Arc::new(FakePreviewSource::with_folder(summary));
 
         let result = SummarizeFolder::new(source.clone())
-            .execute(Path::new("/folder"))
+            .execute(&Location::from(PathBuf::from("/folder")))
             .unwrap();
 
         assert_eq!(result, summary);

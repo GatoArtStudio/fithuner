@@ -24,7 +24,3 @@ export function highlightDropTarget(path: string | null) {
     }
   });
 }
-
-export function lastPathSegment(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-}

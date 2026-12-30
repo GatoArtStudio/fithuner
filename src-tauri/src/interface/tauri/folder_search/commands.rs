@@ -8,6 +8,7 @@ use super::dtos::{SearchFinishedDto, SearchMatchDto, SearchMatchesDto, SearchReq
 use super::match_batcher::MatchBatcher;
 use super::sessions::SearchSessions;
 use crate::domains::folder_search::application::SearchFolderUseCase;
+use crate::interface::tauri::locations::parse_local_path;
 
 pub const MATCHES_EVENT: &str = "search-matches";
 pub const FINISHED_EVENT: &str = "search-finished";
@@ -18,7 +19,8 @@ pub fn start_search(
     use_case: State<'_, Arc<dyn SearchFolderUseCase>>,
     sessions: State<'_, Arc<SearchSessions>>,
     request: SearchRequestDto,
-) -> String {
+) -> Result<String, String> {
+    parse_local_path(&request.root).map_err(|error| error.to_string())?;
     let (search_id, cancellation) = sessions.register();
     let use_case = use_case.inner().clone();
     let sessions = sessions.inner().clone();
@@ -69,7 +71,7 @@ pub fn start_search(
         );
     });
 
-    returned_id
+    Ok(returned_id)
 }
 
 #[tauri::command]

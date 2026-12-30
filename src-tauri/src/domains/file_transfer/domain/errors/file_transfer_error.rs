@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::domains::shared_kernel::location::LocationError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileTransferError {
     NotFound,
@@ -26,3 +28,9 @@ impl fmt::Display for FileTransferError {
 }
 
 impl std::error::Error for FileTransferError {}
+
+impl From<LocationError> for FileTransferError {
+    fn from(error: LocationError) -> Self {
+        Self::Unexpected(error.to_string())
+    }
+}

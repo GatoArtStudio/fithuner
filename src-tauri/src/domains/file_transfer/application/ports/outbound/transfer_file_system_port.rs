@@ -1,23 +1,22 @@
-use std::path::{Path, PathBuf};
-
 use crate::domains::file_transfer::domain::{EntryInfo, FileTransferError};
+use crate::domains::shared_kernel::location::Location;
 
 pub trait TransferFileSystemPort: Send + Sync {
-    fn entry_info(&self, path: &Path) -> Result<EntryInfo, FileTransferError>;
-    fn exists(&self, path: &Path) -> bool;
-    fn read_children(&self, directory: &Path) -> Result<Vec<PathBuf>, FileTransferError>;
-    fn canonicalize(&self, path: &Path) -> Result<PathBuf, FileTransferError>;
-    fn create_directory(&self, path: &Path) -> Result<(), FileTransferError>;
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FileTransferError>;
-    fn remove_entry(&self, path: &Path) -> Result<(), FileTransferError>;
-    fn copy_symlink(&self, source: &Path, target: &Path) -> Result<(), FileTransferError>;
+    fn entry_info(&self, path: &Location) -> Result<EntryInfo, FileTransferError>;
+    fn exists(&self, path: &Location) -> Result<bool, FileTransferError>;
+    fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError>;
+    fn canonicalize(&self, path: &Location) -> Result<Location, FileTransferError>;
+    fn create_directory(&self, path: &Location) -> Result<(), FileTransferError>;
+    fn rename(&self, from: &Location, to: &Location) -> Result<(), FileTransferError>;
+    fn remove_entry(&self, path: &Location) -> Result<(), FileTransferError>;
+    fn copy_symlink(&self, source: &Location, target: &Location) -> Result<(), FileTransferError>;
 
     /// Copies a file atomically. `on_chunk` receives the bytes just written and returns
     /// `false` to abort, which must leave no partial file behind.
     fn copy_file(
         &self,
-        source: &Path,
-        target: &Path,
+        source: &Location,
+        target: &Location,
         on_chunk: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), FileTransferError>;
 }

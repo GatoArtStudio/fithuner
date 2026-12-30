@@ -1,5 +1,5 @@
 import { useDragSession } from "./DragAndDropContext";
-import { lastPathSegment } from "./drop-targets";
+import { nameOf } from "../locations";
 import styles from "./DragPreview.module.css";
 
 export function DragPreview() {
@@ -15,7 +15,7 @@ export function DragPreview() {
       <span className={styles.title}>{title}</span>
       {session.hoverPath !== null && (
         <span className={styles.destination}>
-          {verb} to {lastPathSegment(session.hoverPath)}
+          {verb} to {nameOf(session.hoverPath)}
         </span>
       )}
     </div>

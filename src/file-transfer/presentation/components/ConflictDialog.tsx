@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatSizeAndDate } from "../../../directory-browsing";
-import { fileNameOf } from "../../../file-operations";
+import { nameOf } from "../../../shared/locations";
 import type { ConflictResolution, TransferConflict } from "../../domain/entities/transfer";
 import { useFileTransfer } from "../context/FileTransferContext";
 import styles from "./ConflictDialog.module.css";
@@ -34,7 +34,7 @@ function ConflictPrompt({ conflict }: ConflictPromptProps) {
     <div className={styles.backdrop} onKeyDown={handleKeyDown}>
       <div className={styles.dialog} role="alertdialog" aria-labelledby="conflict-title" aria-modal="true">
         <h2 id="conflict-title" className={styles.title}>
-          "{fileNameOf(conflict.target)}" already exists
+          "{nameOf(conflict.target)}" already exists
         </h2>
         <dl className={styles.comparison}>
           <div>

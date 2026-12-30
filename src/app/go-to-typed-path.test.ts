@@ -106,6 +106,16 @@ describe("goToTypedPath", () => {
     });
   });
 
+  it("keeps refusing a remote location typed in the path bar", async () => {
+    const { deps, directoryGateway } = setup();
+
+    expect(await goToTypedPath("remote://abc/var/www", deps)).toEqual({
+      kind: "failed",
+      message: "Type a full path, such as /home or ~/Documents",
+    });
+    expect(directoryGateway.listDirectory).not.toHaveBeenCalled();
+  });
+
   it("expands ~ with the home folder", async () => {
     const { deps, directoryGateway } = setup();
 

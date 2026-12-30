@@ -1,16 +1,18 @@
 use std::fs::{self, Metadata};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use crate::domains::directory_browsing::application::FileSystemPort;
 use crate::domains::directory_browsing::domain::{FileEntry, FileEntryKind, FileSystemError};
 use crate::domains::shared_kernel::filesystem::is_hidden_entry;
+use crate::domains::shared_kernel::location::{Location, REMOTE_NOT_AVAILABLE_MESSAGE};
 
 pub struct StdFileSystem;
 
 impl FileSystemPort for StdFileSystem {
-    fn read_directory(&self, path: &Path) -> Result<Vec<FileEntry>, FileSystemError> {
+    fn read_directory(&self, location: &Location) -> Result<Vec<FileEntry>, FileSystemError> {
+        let path = local_path(location)?;
         let metadata = fs::metadata(path).map_err(map_io_error)?;
         if !metadata.is_dir() {
             return Err(FileSystemError::NotADirectory);
@@ -25,9 +27,15 @@ impl FileSystemPort for StdFileSystem {
         Ok(entries)
     }
 
-    fn home_directory(&self) -> Option<PathBuf> {
-        dirs::home_dir()
+    fn home_directory(&self) -> Option<Location> {
+        dirs::home_dir().map(Location::from)
     }
+}
+
+fn local_path(location: &Location) -> Result<&Path, FileSystemError> {
+    location
+        .as_local()
+        .ok_or_else(|| FileSystemError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned()))
 }
 
 fn build_file_entry(path: &Path) -> Option<FileEntry> {
@@ -43,7 +51,7 @@ fn build_file_entry(path: &Path) -> Option<FileEntry> {
     Some(FileEntry {
         is_hidden: is_hidden_entry(&name, &metadata),
         name,
-        path: path.to_path_buf(),
+        path: Location::from(path.to_path_buf()),
         kind: if metadata.is_dir() {
             FileEntryKind::Directory
         } else {
@@ -73,6 +81,10 @@ fn map_io_error(error: io::Error) -> FileSystemError {
 mod tests {
     use super::*;
 
+    fn local(path: &Path) -> Location {
+        Location::from(path.to_path_buf())
+    }
+
     fn entry_named<'a>(entries: &'a [FileEntry], name: &str) -> &'a FileEntry {
         entries.iter().find(|entry| entry.name == name).unwrap()
     }
@@ -84,7 +96,9 @@ mod tests {
         fs::write(directory.path().join(".secret"), "").unwrap();
         fs::create_dir(directory.path().join("photos")).unwrap();
 
-        let entries = StdFileSystem.read_directory(directory.path()).unwrap();
+        let entries = StdFileSystem
+            .read_directory(&local(directory.path()))
+            .unwrap();
 
         assert_eq!(entries.len(), 3);
         let report = entry_named(&entries, "report.txt");
@@ -103,7 +117,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
 
         let error = StdFileSystem
-            .read_directory(&directory.path().join("missing"))
+            .read_directory(&local(&directory.path().join("missing")))
             .unwrap_err();
 
         assert_eq!(error, FileSystemError::NotFound);
@@ -115,7 +129,9 @@ mod tests {
         let file_path = directory.path().join("file.txt");
         fs::write(&file_path, "").unwrap();
 
-        let error = StdFileSystem.read_directory(&file_path).unwrap_err();
+        let error = StdFileSystem
+            .read_directory(&local(&file_path))
+            .unwrap_err();
 
         assert_eq!(error, FileSystemError::NotADirectory);
     }
@@ -131,10 +147,22 @@ mod tests {
         )
         .unwrap();
 
-        let entries = StdFileSystem.read_directory(directory.path()).unwrap();
+        let entries = StdFileSystem
+            .read_directory(&local(directory.path()))
+            .unwrap();
 
         let link = entry_named(&entries, "link");
         assert_eq!(link.kind, FileEntryKind::Directory);
         assert!(link.is_symlink);
+    }
+
+    #[test]
+    fn remote_folders_are_not_available_yet() {
+        let remote = Location::parse("remote://nas/home").unwrap();
+
+        assert_eq!(
+            StdFileSystem.read_directory(&remote).unwrap_err(),
+            FileSystemError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned())
+        );
     }
 }

@@ -1,7 +1,6 @@
-use std::path::Path;
-
 use crate::domains::file_transfer::application::ports::TransferFileSystemPort;
 use crate::domains::file_transfer::domain::EntryKind;
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TreeTotals {
@@ -21,7 +20,7 @@ impl TreeTotals {
 pub struct TransferPlanner;
 
 impl TransferPlanner {
-    pub fn measure(file_system: &dyn TransferFileSystemPort, path: &Path) -> TreeTotals {
+    pub fn measure(file_system: &dyn TransferFileSystemPort, path: &Location) -> TreeTotals {
         let Ok(info) = file_system.entry_info(path) else {
             return TreeTotals::default();
         };

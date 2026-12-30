@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::domains::shared_kernel::location::LocationError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileOperationError {
     AlreadyExists,
@@ -26,3 +28,9 @@ impl fmt::Display for FileOperationError {
 }
 
 impl std::error::Error for FileOperationError {}
+
+impl From<LocationError> for FileOperationError {
+    fn from(error: LocationError) -> Self {
+        Self::Unexpected(error.to_string())
+    }
+}

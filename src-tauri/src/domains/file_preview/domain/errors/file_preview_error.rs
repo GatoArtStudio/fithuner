@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::domains::shared_kernel::location::LocationError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FilePreviewError {
     NotFound,
@@ -22,3 +24,9 @@ impl fmt::Display for FilePreviewError {
 }
 
 impl std::error::Error for FilePreviewError {}
+
+impl From<LocationError> for FilePreviewError {
+    fn from(error: LocationError) -> Self {
+        Self::Unexpected(error.to_string())
+    }
+}

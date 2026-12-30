@@ -18,3 +18,16 @@ describe("isMoveWithinSameFolder", () => {
     expect(isMoveWithinSameFolder([], "/home")).toBe(false);
   });
 });
+
+describe("isMoveWithinSameFolder for remote locations", () => {
+  it("detects entries already inside a remote destination", () => {
+    expect(isMoveWithinSameFolder(["remote://abc/var/www"], "remote://abc/var/")).toBe(true);
+    expect(isMoveWithinSameFolder(["remote://abc/var"], "remote://abc/")).toBe(true);
+  });
+
+  it("detects a move between different folders or connections", () => {
+    expect(isMoveWithinSameFolder(["remote://abc/var/www"], "remote://abc/")).toBe(false);
+    expect(isMoveWithinSameFolder(["remote://abc/var"], "remote://abd/")).toBe(false);
+    expect(isMoveWithinSameFolder(["remote://abc/"], "remote://abc/")).toBe(false);
+  });
+});

@@ -6,6 +6,7 @@ use crate::domains::file_operations::application::ports::{
     EntryWriterPort, FileOpenerPort, TrashPort,
 };
 use crate::domains::file_operations::domain::FileOperationError;
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Default)]
 pub struct InMemoryEntries {
@@ -36,12 +37,19 @@ impl InMemoryEntries {
     }
 }
 
+fn local_path(location: &Location) -> Result<&Path, FileOperationError> {
+    location
+        .as_local()
+        .ok_or_else(|| FileOperationError::Unexpected("Remote folders are not available".into()))
+}
+
 impl EntryWriterPort for InMemoryEntries {
-    fn entry_exists(&self, path: &Path) -> bool {
-        self.paths.lock().unwrap().contains(path)
+    fn entry_exists(&self, path: &Location) -> Result<bool, FileOperationError> {
+        Ok(self.paths.lock().unwrap().contains(local_path(path)?))
     }
 
-    fn list_entry_names(&self, directory: &Path) -> Result<Vec<String>, FileOperationError> {
+    fn list_entry_names(&self, directory: &Location) -> Result<Vec<String>, FileOperationError> {
+        let directory = local_path(directory)?;
         Ok(self
             .paths
             .lock()
@@ -52,16 +60,20 @@ impl EntryWriterPort for InMemoryEntries {
             .collect())
     }
 
-    fn create_file(&self, path: &Path) -> Result<(), FileOperationError> {
-        self.paths.lock().unwrap().insert(path.to_path_buf());
+    fn create_file(&self, path: &Location) -> Result<(), FileOperationError> {
+        self.paths
+            .lock()
+            .unwrap()
+            .insert(local_path(path)?.to_path_buf());
         Ok(())
     }
 
-    fn create_directory(&self, path: &Path) -> Result<(), FileOperationError> {
+    fn create_directory(&self, path: &Location) -> Result<(), FileOperationError> {
         self.create_file(path)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FileOperationError> {
+    fn rename(&self, from: &Location, to: &Location) -> Result<(), FileOperationError> {
+        let (from, to) = (local_path(from)?, local_path(to)?);
         let mut paths = self.paths.lock().unwrap();
         if !paths.remove(from) {
             return Err(FileOperationError::NotFound);
@@ -70,8 +82,8 @@ impl EntryWriterPort for InMemoryEntries {
         Ok(())
     }
 
-    fn delete_permanently(&self, path: &Path) -> Result<(), FileOperationError> {
-        if self.paths.lock().unwrap().remove(path) {
+    fn delete_permanently(&self, path: &Location) -> Result<(), FileOperationError> {
+        if self.paths.lock().unwrap().remove(local_path(path)?) {
             Ok(())
         } else {
             Err(FileOperationError::NotFound)
@@ -81,7 +93,7 @@ impl EntryWriterPort for InMemoryEntries {
 
 impl TrashPort for InMemoryEntries {
     fn move_to_trash(&self, path: &Path) -> Result<(), FileOperationError> {
-        self.delete_permanently(path)?;
+        self.delete_permanently(&Location::from(path.to_path_buf()))?;
         self.trashed.lock().unwrap().insert(path.to_path_buf());
         Ok(())
     }

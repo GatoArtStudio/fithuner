@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findDropTargetAt, highlightDropTarget, isDropBlockedAt, lastPathSegment } from "./drop-targets";
+import { findDropTargetAt, highlightDropTarget, isDropBlockedAt } from "./drop-targets";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -42,12 +42,5 @@ describe("drop targets", () => {
 
     highlightDropTarget(null);
     expect(document.querySelectorAll("[data-drop-hover]").length).toBe(0);
-  });
-});
-
-describe("lastPathSegment", () => {
-  it("returns the last segment of posix and windows paths", () => {
-    expect(lastPathSegment("/home/user/docs")).toBe("docs");
-    expect(lastPathSegment("C:\\Users\\me")).toBe("me");
   });
 });

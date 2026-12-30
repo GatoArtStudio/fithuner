@@ -4,13 +4,13 @@ import {
   findEntryByName,
   nameOfPath,
   normalizeAbsolutePath,
-  parentPathOf,
   pathStyleOf,
   unwrapTypedPath,
   type NavigationStore,
   type PathStyle,
   type PathSubmitOutcome,
 } from "../navigation";
+import { parentOf } from "../shared/locations";
 
 export interface GoToTypedPathDependencies {
   directoryGateway: DirectoryGateway;
@@ -88,7 +88,7 @@ async function openParentWithFileSelected(
   style: PathStyle,
   deps: GoToTypedPathDependencies,
 ): Promise<PathSubmitOutcome> {
-  const parentPath = parentPathOf(filePath, style);
+  const parentPath = parentOf(filePath);
   if (parentPath === null) return { kind: "failed", message: COULD_NOT_OPEN_MESSAGE };
 
   const outcome = await openFolder(parentPath, deps);

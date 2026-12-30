@@ -1,11 +1,10 @@
-use std::path::PathBuf;
-
 use crate::domains::directory_browsing::domain::FileEntryKind;
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub name: String,
-    pub path: PathBuf,
+    pub path: Location,
     pub kind: FileEntryKind,
     pub is_symlink: bool,
     pub is_hidden: bool,

@@ -26,7 +26,6 @@ export {
   findEntryByName,
   nameOfPath,
   normalizeAbsolutePath,
-  parentPathOf,
   pathStyleOf,
   unwrapTypedPath,
 } from "./domain/services/typed-path";

@@ -7,7 +7,8 @@ import {
   type FileEntry,
 } from "../directory-browsing";
 import { useFileClipboard } from "../file-clipboard";
-import { InlineRenameInput, fileNameOf, useFileOperations } from "../file-operations";
+import { InlineRenameInput, useFileOperations } from "../file-operations";
+import { nameOf } from "../shared/locations";
 import { PreviewToggleButton, usePreview, usePreviewLayout } from "../file-preview";
 import {
   SearchBar,
@@ -136,7 +137,7 @@ function PaneContent({ paneId, isActive, session }: PaneContentProps) {
       </header>
       {isSearchOpen && (
         <SearchBar
-          folderName={fileNameOf(currentFolderPath ?? "/")}
+          folderName={nameOf(currentFolderPath ?? "/")}
           onFocusResults={() => resultsRef.current?.focus()}
           onOpenSelected={() => selectedResult && handleOpenMatch(selectedResult)}
         />

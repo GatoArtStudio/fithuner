@@ -1,10 +1,11 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::State;
 
 use super::dtos::{FilePreviewErrorDto, FolderSummaryDto, TextPreviewDto};
 use crate::domains::file_preview::application::{ReadTextPreviewUseCase, SummarizeFolderUseCase};
+use crate::domains::file_preview::domain::FilePreviewError;
+use crate::domains::shared_kernel::location::Location;
 
 #[tauri::command(async)]
 pub fn read_text_preview(
@@ -12,8 +13,9 @@ pub fn read_text_preview(
     path: String,
     max_bytes: u64,
 ) -> Result<Option<TextPreviewDto>, FilePreviewErrorDto> {
+    let path = Location::parse(&path).map_err(FilePreviewError::from)?;
     use_case
-        .execute(&PathBuf::from(path), max_bytes)
+        .execute(&path, max_bytes)
         .map(|preview| preview.map(Into::into))
         .map_err(Into::into)
 }
@@ -23,8 +25,6 @@ pub fn summarize_folder(
     use_case: State<'_, Arc<dyn SummarizeFolderUseCase>>,
     path: String,
 ) -> Result<FolderSummaryDto, FilePreviewErrorDto> {
-    use_case
-        .execute(&PathBuf::from(path))
-        .map(Into::into)
-        .map_err(Into::into)
+    let path = Location::parse(&path).map_err(FilePreviewError::from)?;
+    use_case.execute(&path).map(Into::into).map_err(Into::into)
 }

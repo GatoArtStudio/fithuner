@@ -19,3 +19,17 @@ describe("isValidDropTarget", () => {
     expect(isValidDropTarget(["/home/photos"], "/home/photos-backup")).toBe(true);
   });
 });
+
+describe("isValidDropTarget for remote locations", () => {
+  it("rejects a folder dropped into itself or into a folder below it", () => {
+    expect(isValidDropTarget(["remote://abc/var"], "remote://abc/var")).toBe(false);
+    expect(isValidDropTarget(["remote://abc/var"], "remote://abc/var/www")).toBe(false);
+    expect(isValidDropTarget(["remote://abc/"], "remote://abc/var")).toBe(false);
+  });
+
+  it("accepts a sibling that only shares the start of the name, and another connection", () => {
+    expect(isValidDropTarget(["remote://abc/a"], "remote://abc/ab")).toBe(true);
+    expect(isValidDropTarget(["remote://abc/"], "remote://abd/var")).toBe(true);
+    expect(isValidDropTarget(["remote://abc-x/"], "remote://abc/var")).toBe(true);
+  });
+});
