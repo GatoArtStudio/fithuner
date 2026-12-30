@@ -115,7 +115,7 @@ function PaletteDialog() {
             );
           })}
         </div>
-        <p className={styles.hint}>↑ ↓ to choose · Enter to run · Esc to close</p>
+        <p className={styles.hint}>↑ ↓ to choose, Enter to run, Esc to close</p>
       </div>
     </div>
   );

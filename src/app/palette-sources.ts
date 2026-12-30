@@ -202,7 +202,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
   const recentItems: PaletteItem[] = recentPaths.map((path) => ({
     id: `recent:${path}`,
     title: `Go to ${fileNameOf(path) || path}`,
-    subtitle: `Recent · ${path}`,
+    subtitle: `Recent: ${path}`,
     group: "places",
     keywords: [path],
     run: navigateTo(path),

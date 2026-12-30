@@ -25,12 +25,12 @@ describe("ImagePreview zoom and pan", () => {
   it("starts fitted and explains how to zoom in Quick Look only", async () => {
     const { image } = await setup();
     expect(image.style.transform).toBe("translate(0px, 0px) scale(1)");
-    expect(screen.getByText("Scroll to zoom · drag to move")).toBeTruthy();
+    expect(screen.getByText("Scroll to zoom, drag to move")).toBeTruthy();
   });
 
   it("does not show the hint in the side panel", async () => {
     await setup("panel");
-    expect(screen.queryByText("Scroll to zoom · drag to move")).toBeNull();
+    expect(screen.queryByText("Scroll to zoom, drag to move")).toBeNull();
   });
 
   it("zooms in with the wheel and shows the percentage", async () => {
@@ -40,7 +40,7 @@ describe("ImagePreview zoom and pan", () => {
 
     expect(image.style.transform).toMatch(/scale\(1\.5\d*\)/);
     expect(screen.getByText(/^1[45]\d%$/)).toBeTruthy();
-    expect(screen.queryByText("Scroll to zoom · drag to move")).toBeNull();
+    expect(screen.queryByText("Scroll to zoom, drag to move")).toBeNull();
   });
 
   it("zooms out with the wheel", async () => {

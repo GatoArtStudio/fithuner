@@ -214,7 +214,7 @@ describe("buildPaletteItems", () => {
     const places = buildPaletteItems(stores, "").filter((item) => item.group === "places");
 
     expect(titles(places)).toEqual(["Go to Home", "Go to Documents", "Go to www", "Go to projects"]);
-    expect(places.find((item) => item.title === "Go to projects")?.subtitle).toBe("Recent · /data/projects");
+    expect(places.find((item) => item.title === "Go to projects")?.subtitle).toBe("Recent: /data/projects");
   });
 
   it("runs a place by navigating to it", async () => {
