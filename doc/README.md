@@ -1,0 +1,1 @@
+- [Architecture](architecture.md): modules, layout and dependency rules.

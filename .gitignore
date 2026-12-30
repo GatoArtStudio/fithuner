@@ -27,3 +27,6 @@ graphify-out/
 AGENTS.md
 CLAUDE.md
 GEMINI.md
+
+# AI agent files, local tooling and secrets
+spec/
