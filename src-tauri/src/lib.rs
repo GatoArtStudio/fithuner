@@ -39,6 +39,8 @@ use domains::folder_watching::application::{
     FolderWatcherPort, UpdateWatchedFolders, UpdateWatchedFoldersUseCase,
 };
 use domains::folder_watching::infrastructure::{NoopFolderWatcher, NotifyFolderWatcher};
+use domains::native_drag::application::{StartNativeDrag, StartNativeDragUseCase};
+use domains::native_drag::infrastructure::{OsDragAdapter, StdEntryChecker};
 use domains::places::application::{ListPlaces, ListPlacesUseCase};
 use domains::places::infrastructure::OsPlacesProvider;
 use domains::settings::application::{
@@ -145,6 +147,13 @@ pub fn run() {
             let update_watched_folders: Arc<dyn UpdateWatchedFoldersUseCase> =
                 Arc::new(UpdateWatchedFolders::new(folder_watcher));
 
+            let start_native_drag: Arc<dyn StartNativeDragUseCase> =
+                Arc::new(StartNativeDrag::new(
+                    Arc::new(StdEntryChecker),
+                    Arc::new(OsDragAdapter::new(app.handle().clone())),
+                ));
+
+            app.manage(start_native_drag);
             app.manage(update_watched_folders);
             app.manage(check_for_update);
             app.manage(download_update);
@@ -204,7 +213,8 @@ pub fn run() {
             interface::tauri::app_updates::commands::open_release_page,
             interface::tauri::folder_search::commands::start_search,
             interface::tauri::folder_search::commands::cancel_search,
-            interface::tauri::folder_watching::commands::watch_folders
+            interface::tauri::folder_watching::commands::watch_folders,
+            interface::tauri::native_drag::commands::start_native_drag
         ])
         .run(::tauri::generate_context!())
         .expect("error while running tauri application");

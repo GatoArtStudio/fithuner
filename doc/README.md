@@ -1,0 +1,2 @@
+- [Architecture](architecture.md): modules, layout and dependency rules.
+- [Drag and drop](drag-and-drop.md): inside the window and to other applications.

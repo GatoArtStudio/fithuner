@@ -1,0 +1,19 @@
+# Architecture
+
+Fithuner is a Tauri 2 app: a Rust backend and a React + TypeScript frontend that talk through Tauri commands and events.
+
+## Backend (`src-tauri/src`)
+One folder per business scope under `domains/` (directory browsing, file operations, file transfer, file clipboard, file preview, folder search, folder watching, places, settings, app updates, and a shared kernel). Each scope has `domain/`, `application/` (ports and use cases) and `infrastructure/` (adapters). Tauri commands live in `interface/tauri/<scope>/` and `lib.rs` wires everything together.
+
+Dependencies point inward: commands depend on inbound ports, use cases depend on outbound ports, the domain depends on nothing. A scope never imports another scope's infrastructure.
+
+## Frontend (`src`)
+One folder per feature (browsing, navigation, workspace with tabs and panes, undo history, preview, search, palette, settings and so on). Each feature has `domain/`, `application/` (gateways and stores), `infrastructure/` and `presentation/`, and exposes a public API through `index.ts`. `src/app` creates the stores, one browsing session per tab, and the bindings between features.
+
+## Where state lives
+- Global: settings, clipboard, transfers, undo history, preview, command palette, updates.
+- Per tab: folder listing, history, sort, selection and search.
+- The tab layout is saved in the webview's local storage; settings are saved in `settings.json` in the OS config folder.
+
+## Checks
+See the commands in the README and in `AGENTS.md`. CI runs them on Linux, Windows and macOS.

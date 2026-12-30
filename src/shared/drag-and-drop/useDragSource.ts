@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useDragAndDropConfig } from "./DragAndDropContext";
 import { blockSelection } from "./block-selection";
 import { findDropTargetAt, highlightDropTarget } from "./drop-targets";
+import { isOutsideWindow } from "./window-bounds";
 
 const DRAG_START_DISTANCE_PX = 5;
 
@@ -17,7 +18,7 @@ export interface DragStartEvent {
 }
 
 export function useDragSource() {
-  const { store, canDrop, onDrop } = useDragAndDropConfig();
+  const { store, canDrop, onDrop, onLeaveWindow } = useDragAndDropConfig();
 
   return useCallback(
     (startEvent: DragStartEvent, payload: DragPayload) => {
@@ -35,6 +36,15 @@ export function useDragSource() {
         highlightDropTarget(hoverPath);
       }
 
+      function leaveWindow(isShiftHeld: boolean) {
+        finish(false);
+        onLeaveWindow?.({ paths: payload.paths, mode: isShiftHeld ? "move" : "copy" });
+      }
+
+      function handleDocumentLeave(event: MouseEvent) {
+        if (isDragging && onLeaveWindow) leaveWindow(event.shiftKey);
+      }
+
       function handlePointerMove(event: PointerEvent) {
         if (!isDragging) {
           const distance = Math.hypot(event.clientX - startEvent.clientX, event.clientY - startEvent.clientY);
@@ -49,6 +59,11 @@ export function useDragSource() {
             isCopy: false,
           });
         }
+        const windowSize = { width: window.innerWidth, height: window.innerHeight };
+        if (onLeaveWindow && isOutsideWindow({ x: event.clientX, y: event.clientY }, windowSize)) {
+          leaveWindow(event.shiftKey);
+          return;
+        }
         resolveHover(event);
         store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, isCopy });
       }
@@ -59,6 +74,7 @@ export function useDragSource() {
         window.removeEventListener("pointercancel", handleCancel);
         window.removeEventListener("keydown", handleKeyDown, true);
         window.removeEventListener("blur", handleCancel);
+        document.documentElement.removeEventListener("mouseleave", handleDocumentLeave);
         releaseSelection();
         if (!isDragging) return;
 
@@ -90,8 +106,9 @@ export function useDragSource() {
       window.addEventListener("pointercancel", handleCancel);
       window.addEventListener("keydown", handleKeyDown, true);
       window.addEventListener("blur", handleCancel);
+      document.documentElement.addEventListener("mouseleave", handleDocumentLeave);
     },
-    [store, canDrop, onDrop],
+    [store, canDrop, onDrop, onLeaveWindow],
   );
 }
 
