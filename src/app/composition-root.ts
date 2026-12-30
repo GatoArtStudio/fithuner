@@ -145,6 +145,7 @@ export function composeApplication() {
 
   const paletteStores = {
     activeSession,
+    notify: (message: string) => toastStore.getState().push(message),
     placesStore,
     fileOperationsStore,
     fileClipboardStore,

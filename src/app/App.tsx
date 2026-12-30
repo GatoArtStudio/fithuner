@@ -20,7 +20,6 @@ import {
 } from "../file-preview";
 import {
   FileClipboardProvider,
-  useClipboardMenuItems,
   useClipboardShortcuts,
 } from "../file-clipboard";
 import {
@@ -63,6 +62,8 @@ import { DragPreview } from "../shared/drag-and-drop/DragPreview";
 import { ToastProvider } from "../shared/notifications/ToastContext";
 import { ToastViewport } from "../shared/notifications/ToastViewport";
 import { ActiveSession } from "./ActiveSession";
+import { useEntryMenuItems } from "./useEntryMenuItems";
+import { usePinnedFolders } from "./usePinnedFolders";
 import { WorkspaceView } from "./WorkspaceView";
 import { composeApplication } from "./composition-root";
 import styles from "./App.module.css";
@@ -77,7 +78,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
   const openEntry = useFileOperations((state) => state.openEntry);
   const renamingPath = useFileOperations((state) => state.renamingPath);
   const isDialogOpen = useFileOperations((state) => state.pendingDeletion !== null);
-  const renderClipboardMenuItems = useClipboardMenuItems();
+  const renderEntryMenuItems = useEntryMenuItems();
+  const pinning = usePinnedFolders();
   const loadSettings = useSettings((state) => state.load);
   const runStartupCheck = useUpdates((state) => state.runStartupCheck);
   const isSettingsOpen = useSettings((state) => state.isOpen);
@@ -157,7 +159,12 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
   return (
     <>
       <div className={styles.shell} hidden={isSettingsOpen}>
-        <Sidebar footer={<SettingsButton adornment={<UpdateBadge />} />} />
+        <Sidebar
+          footer={<SettingsButton adornment={<UpdateBadge />} />}
+          pinnedFolders={pinning.pinnedFolders}
+          onUnpinFolder={pinning.unpin}
+          onMovePinnedFolder={pinning.move}
+        />
         <main className={styles.main}>
           <div
             className={styles.content}
@@ -180,7 +187,7 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence }: ExplorerP
           extraSections={[{ id: "updates", label: "Updates", content: <UpdatesSection /> }]}
         />
       )}
-      <EntryContextMenu renderExtraItems={renderClipboardMenuItems} />
+      <EntryContextMenu renderExtraItems={renderEntryMenuItems} />
       <DeleteConfirmationDialog />
       <ConflictDialog />
       <CommandPalette />

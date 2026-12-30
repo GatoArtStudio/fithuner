@@ -88,6 +88,7 @@ async function createStores() {
   });
   const stores: PaletteStores = {
     activeSession: () => selectActiveSession(workspaceStore.getState()),
+    notify: vi.fn(),
     workspaceStore,
     fileTransferStore,
     undoStore: createUndoStore({
@@ -341,6 +342,58 @@ describe("buildPaletteItems", () => {
       stores.workspaceStore.getState().toggleSplit();
 
       expect(titles(buildPaletteItems(stores, ""))).not.toContain("Copy to the other pane");
+    });
+  });
+
+  describe("pinned folders", () => {
+    it("pins the current folder and then offers to unpin it", async () => {
+      const stores = await createStores();
+
+      find(buildPaletteItems(stores, ""), "command:pin-folder")?.run();
+
+      expect(stores.settingsStore.getState().settings.sidebar.pinnedFolders).toEqual(["/home/ana"]);
+      expect(titles(buildPaletteItems(stores, ""))).toContain("Unpin this folder from the sidebar");
+      find(buildPaletteItems(stores, ""), "command:unpin-folder")?.run();
+      expect(stores.settingsStore.getState().settings.sidebar.pinnedFolders).toEqual([]);
+    });
+
+    it("finds the pin command by its keywords", async () => {
+      const stores = await createStores();
+
+      const pinItem = buildPaletteItems(stores, "").find((item) => item.id === "command:pin-folder");
+
+      expect(pinItem?.keywords).toEqual(expect.arrayContaining(["favorite", "bookmark", "sidebar"]));
+    });
+
+    it("lists every pinned folder as a place with its path as subtitle", async () => {
+      const stores = await createStores();
+      await stores.settingsStore.getState().update({ sidebar: { pinnedFolders: ["/srv/www"] } });
+
+      const pinned = buildPaletteItems(stores, "").find((item) => item.id === "pinned:/srv/www");
+
+      expect(pinned).toMatchObject({ title: "Go to www", subtitle: "/srv/www", group: "places" });
+    });
+
+    it("does not list a pinned folder twice when it is already a place", async () => {
+      const stores = await createStores();
+      await stores.settingsStore.getState().update({ sidebar: { pinnedFolders: ["/home/ana/Documents"] } });
+
+      const titlesOfPlaces = titles(buildPaletteItems(stores, "").filter((item) => item.group === "places"));
+
+      expect(titlesOfPlaces.filter((title) => title === "Go to Documents")).toHaveLength(1);
+      expect(find(buildPaletteItems(stores, ""), "pinned:/home/ana/Documents")).toBeUndefined();
+    });
+
+    it("does not list a pinned folder again as a recent folder", async () => {
+      const stores = await createStores();
+      await stores.navigationStore.getState().navigateTo("/srv/www");
+      await stores.navigationStore.getState().navigateTo("/home/ana");
+      await stores.settingsStore.getState().update({ sidebar: { pinnedFolders: ["/srv/www"] } });
+
+      const items = buildPaletteItems(stores, "");
+
+      expect(find(items, "recent:/srv/www")).toBeUndefined();
+      expect(find(items, "pinned:/srv/www")).toBeDefined();
     });
   });
 

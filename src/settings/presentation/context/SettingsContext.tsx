@@ -18,3 +18,9 @@ export function useSettings<Selected>(selector: (state: SettingsState) => Select
   if (!store) throw new Error("useSettings must be used inside SettingsProvider");
   return useStore(store, selector);
 }
+
+export function useSettingsStore(): SettingsStore {
+  const store = useContext(SettingsContext);
+  if (!store) throw new Error("useSettingsStore must be used inside SettingsProvider");
+  return store;
+}
