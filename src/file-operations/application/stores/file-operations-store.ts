@@ -14,6 +14,8 @@ export interface ContextMenuRequest {
   target: EntryReference | null;
   x: number;
   y: number;
+  /** A read-only folder (a server): only the items that work there are offered. */
+  readOnly?: boolean;
 }
 
 export interface PendingDeletion {
@@ -50,6 +52,8 @@ export interface FileOperationsDependencies {
     selectEntry: (path: string) => void;
   };
   notifyError: (message: string) => void;
+  /** A message when the file cannot be opened from here, such as a file on a server. Null when it can. */
+  openUnavailableReason?: (path: string) => string | null;
   shouldConfirmTrash?: () => boolean;
   onCompleted?: (event: FileOperationEvent) => void;
 }
@@ -65,6 +69,7 @@ export function createFileOperationsStore({
   gateway,
   directory,
   notifyError,
+  openUnavailableReason = () => null,
   shouldConfirmTrash = () => false,
   onCompleted,
 }: FileOperationsDependencies): FileOperationsStore {
@@ -104,6 +109,11 @@ export function createFileOperationsStore({
     contextMenu: null,
 
     openEntry: async (path) => {
+      const unavailableReason = openUnavailableReason(path);
+      if (unavailableReason !== null) {
+        notifyError(unavailableReason);
+        return;
+      }
       try {
         await gateway.openEntry(path);
       } catch (failure) {

@@ -10,7 +10,7 @@ import {
   type PathStyle,
   type PathSubmitOutcome,
 } from "../navigation";
-import { parentOf } from "../shared/locations";
+import { formatRemoteLocation, parentOf } from "../shared/locations";
 
 export interface GoToTypedPathDependencies {
   directoryGateway: DirectoryGateway;
@@ -18,11 +18,14 @@ export interface GoToTypedPathDependencies {
   directoryBrowsingStore: DirectoryBrowsingStore;
   closeSearch: () => void;
   homePath: string | null;
+  /** The server the tab shows, if any. A typed path then means a path on that server. */
+  connectionId?: string | null;
   /** False once the edit was cancelled or replaced, so a late answer must not navigate. */
   isCurrent: () => boolean;
 }
 
 const STALE: PathSubmitOutcome = { kind: "stale" };
+const SERVER_PATH_MESSAGE = "Type a full path on the server, such as /var/www";
 const NOT_FOUND_MESSAGE = "This folder does not exist";
 const COULD_NOT_OPEN_MESSAGE = "Could not open this folder";
 const UNEXPECTED_MESSAGE = "Something went wrong while reading the folder";
@@ -52,10 +55,13 @@ export async function goToTypedPath(text: string, deps: GoToTypedPathDependencie
   const unwrapped = unwrapTypedPath(text);
   if (unwrapped === "") return { kind: "dismissed" };
 
-  const expanded = expandHome(unwrapped, deps.homePath);
-  const style = pathStyleOf(expanded, deps.homePath);
-  const path = normalizeAbsolutePath(expanded, style);
-  if (path === null) return { kind: "failed", message: notAbsoluteMessage(style) };
+  const connectionId = deps.connectionId ?? null;
+  const target = connectionId === null ? resolveLocalPath(unwrapped, deps.homePath) : resolveServerPath(unwrapped, connectionId);
+  if (target === null) {
+    const message = connectionId === null ? notAbsoluteMessage(localStyle(unwrapped, deps.homePath)) : SERVER_PATH_MESSAGE;
+    return { kind: "failed", message };
+  }
+  const { path, style } = target;
 
   try {
     await deps.directoryGateway.listDirectory(path);
@@ -68,6 +74,30 @@ export async function goToTypedPath(text: string, deps: GoToTypedPathDependencie
 
   if (!deps.isCurrent()) return STALE;
   return openFolder(path, deps);
+}
+
+interface ResolvedPath {
+  path: string;
+  style: PathStyle;
+}
+
+function localStyle(text: string, homePath: string | null): PathStyle {
+  return pathStyleOf(expandHome(text, homePath), homePath);
+}
+
+function resolveLocalPath(text: string, homePath: string | null): ResolvedPath | null {
+  const expanded = expandHome(text, homePath);
+  const style = pathStyleOf(expanded, homePath);
+  const path = normalizeAbsolutePath(expanded, style);
+  return path === null ? null : { path, style };
+}
+
+/** A server path is always posix: "~" and relative paths are not accepted, and a backslash is a normal character. */
+function resolveServerPath(text: string, connectionId: string): ResolvedPath | null {
+  const path = normalizeAbsolutePath(text, "posix");
+  if (path === null) return null;
+  const segments = path.split("/").filter(Boolean);
+  return { path: formatRemoteLocation(connectionId, segments), style: "posix" };
 }
 
 async function openFolder(path: string, deps: GoToTypedPathDependencies): Promise<PathSubmitOutcome> {

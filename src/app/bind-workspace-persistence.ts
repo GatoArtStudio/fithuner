@@ -1,3 +1,4 @@
+import { selectTabLocation } from "../directory-browsing";
 import type { SettingsStore } from "../settings";
 import { layoutOf, type WorkspaceLayoutGateway, type WorkspaceStore } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
@@ -34,7 +35,10 @@ export function startWorkspacePersistence({
     const { workspace, sessions } = workspaceStore.getState();
     const layout = layoutOf(
       workspace,
-      (sessionId) => sessions[sessionId]?.directoryBrowsingStore.getState().listing?.path,
+      (sessionId) => {
+        const directory = sessions[sessionId]?.directoryBrowsingStore.getState();
+        return directory && (selectTabLocation(directory) ?? undefined);
+      },
     );
     if (layout) gateway.save(layout);
   }

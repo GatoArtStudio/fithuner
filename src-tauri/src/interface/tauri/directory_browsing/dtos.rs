@@ -65,6 +65,7 @@ impl From<FileSystemError> for CommandErrorDto {
                 FileSystemError::NotFound => "notFound",
                 FileSystemError::PermissionDenied => "permissionDenied",
                 FileSystemError::NotADirectory => "notADirectory",
+                FileSystemError::NotConnected => "notConnected",
                 FileSystemError::Unexpected(_) => "unexpected",
             },
             message: error.to_string(),

@@ -1,3 +1,11 @@
 export { ancestorsOf, nameOf, parentOf, trimTrailingSeparator } from "./location-parts";
-export { locationStyleOf, separatorOf } from "./location-style";
+export {
+  connectionIdOf,
+  formatRemoteLocation,
+  isRemoteLocation,
+  isRemoteLocationOrNull,
+  locationStyleOf,
+  separatorOf,
+  serverPathOf,
+} from "./location-style";
 export { isInside } from "./is-inside";

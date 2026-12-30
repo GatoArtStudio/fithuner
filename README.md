@@ -6,6 +6,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 - Fast, virtualized folder browsing with sidebar places, an editable path bar and back/forward history
 - Pin any folder to the sidebar and put your pinned folders in the order you like
 - Trash in the sidebar: see what you deleted, restore it or delete it for good (Linux and Windows; on macOS it opens Finder)
+- Browse servers over SFTP from the sidebar, with passwords kept in the system keychain (read only for now)
 - Open, create, rename and trash files and folders, with a context menu and inline rename
 - Copy, cut, paste and move with progress, cancellation and conflict resolution (replace, skip, keep both)
 - Drag and drop between folders, the sidebar and breadcrumbs, and drop files from other apps to copy them
@@ -97,6 +98,12 @@ pnpm tauri dev
 - Select items (`Ctrl` + click for several, `Ctrl+A` for all) and choose "Restore" or "Delete permanently". "Empty trash" deletes everything on the list. Deleting for good always asks first and cannot be undone.
 - Restoring never overwrites: if an item with that name already exists in the original folder, you get a message and the item stays in the trash.
 - On macOS, "Trash" opens the trash in Finder.
+
+## Servers (SFTP)
+- "Add connection" under Network in the sidebar saves a server and opens it like any other folder. Sign in with a password, an SSH key file or your SSH agent.
+- The first time, Fithuner shows the fingerprint of the server and asks you to confirm it. If it changes later, Fithuner refuses to connect.
+- Passwords are only saved when you ask for it, in the system keychain. After a restart nothing connects on its own.
+- Servers are read only for now: you can browse folders, but not open, preview, search, copy or change files. Press `F5` to refresh. See [Remote connections](doc/remote-connections.md).
 
 ## Tabs and split view
 - Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.

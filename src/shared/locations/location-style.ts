@@ -29,3 +29,22 @@ export function locationStyleOf(location: string): LocationStyle {
 export function separatorOf(location: string): string {
   return location.includes("\\") && !location.includes("/") ? "\\" : "/";
 }
+
+export function isRemoteLocation(location: string): boolean {
+  return locationStyleOf(location) === "remote";
+}
+
+export function isRemoteLocationOrNull(location: string | null): boolean {
+  return location !== null && isRemoteLocation(location);
+}
+
+/** The path on the server as a person types it, such as "/var/www" for "remote://abc/var/www". */
+export function serverPathOf(location: string): string | null {
+  const remote = parseRemoteLocation(location);
+  if (remote === null) return null;
+  return `/${remote.segments.join("/")}`;
+}
+
+export function connectionIdOf(location: string): string | null {
+  return parseRemoteLocation(location)?.connectionId ?? null;
+}

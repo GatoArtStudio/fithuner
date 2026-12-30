@@ -7,6 +7,7 @@ pub enum FileSystemError {
     NotFound,
     PermissionDenied,
     NotADirectory,
+    NotConnected,
     Unexpected(String),
 }
 
@@ -16,6 +17,7 @@ impl fmt::Display for FileSystemError {
             Self::NotFound => write!(formatter, "The path does not exist"),
             Self::PermissionDenied => write!(formatter, "Permission denied"),
             Self::NotADirectory => write!(formatter, "The path is not a folder"),
+            Self::NotConnected => write!(formatter, "Connect to the server first"),
             Self::Unexpected(reason) => write!(formatter, "Unexpected error: {reason}"),
         }
     }

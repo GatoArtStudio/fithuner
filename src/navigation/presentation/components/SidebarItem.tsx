@@ -1,15 +1,16 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "../../../shared/icons/Icon";
 import placeStyles from "./Place.module.css";
 
-interface SidebarItemProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
+interface SidebarItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: IconName;
   label: string;
   isCurrent: boolean;
   labelClassName?: string;
+  children?: ReactNode;
 }
 
-export function SidebarItem({ icon, label, isCurrent, labelClassName, className, ...buttonProps }: SidebarItemProps) {
+export function SidebarItem({ icon, label, isCurrent, labelClassName, className, children, ...buttonProps }: SidebarItemProps) {
   return (
     <button
       type="button"
@@ -19,6 +20,7 @@ export function SidebarItem({ icon, label, isCurrent, labelClassName, className,
     >
       <Icon name={icon} />
       <span className={labelClassName}>{label}</span>
+      {children}
     </button>
   );
 }

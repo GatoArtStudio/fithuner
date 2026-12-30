@@ -1,8 +1,7 @@
-use std::path::PathBuf;
-
 use serde::{Deserialize, Serialize};
 
 use crate::domains::settings::domain::SidebarSettings;
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -16,7 +15,7 @@ impl From<SidebarSettings> for SidebarSettingsDto {
             pinned_folders: settings
                 .pinned_folders()
                 .iter()
-                .map(|folder| folder.to_string_lossy().into_owned())
+                .map(ToString::to_string)
                 .collect(),
         }
     }
@@ -24,7 +23,11 @@ impl From<SidebarSettings> for SidebarSettingsDto {
 
 impl From<SidebarSettingsDto> for SidebarSettings {
     fn from(dto: SidebarSettingsDto) -> Self {
-        SidebarSettings::new(dto.pinned_folders.into_iter().map(PathBuf::from))
+        SidebarSettings::new(
+            dto.pinned_folders
+                .iter()
+                .filter_map(|text| Location::parse(text).ok()),
+        )
     }
 }
 
@@ -49,7 +52,20 @@ mod tests {
 
         let settings = SidebarSettings::from(dto);
 
-        assert_eq!(settings.pinned_folders(), [absolute]);
+        assert_eq!(settings.pinned_folders(), [Location::from(absolute)]);
+    }
+
+    #[test]
+    fn keeps_remote_folders_from_the_payload() {
+        let payload = serde_json::json!({ "pinnedFolders": ["remote://nas/var/www"] });
+        let dto: SidebarSettingsDto = serde_json::from_value(payload).unwrap();
+
+        let settings = SidebarSettings::from(dto);
+
+        assert_eq!(
+            settings.pinned_folders(),
+            [Location::parse("remote://nas/var/www").unwrap()]
+        );
     }
 
     #[test]

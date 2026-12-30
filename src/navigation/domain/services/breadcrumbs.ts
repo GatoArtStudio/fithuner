@@ -1,19 +1,27 @@
-import { ancestorsOf, locationStyleOf, nameOf } from "../../../shared/locations";
+import { ancestorsOf, connectionIdOf, locationStyleOf, nameOf } from "../../../shared/locations";
 
 export interface Breadcrumb {
   label: string;
   path: string;
 }
 
-export function buildBreadcrumbs(path: string): Breadcrumb[] {
+/** Gives the name of a server, shown as the root of its breadcrumbs. */
+export type ConnectionNameOf = (connectionId: string) => string;
+
+export function buildBreadcrumbs(path: string, connectionNameOf?: ConnectionNameOf): Breadcrumb[] {
   const style = locationStyleOf(path);
-  if (style === "remote") return buildRemoteBreadcrumbs(path);
+  if (style === "remote") return buildRemoteBreadcrumbs(path, connectionNameOf);
   if (style === "windows") return buildWindowsBreadcrumbs(path);
   return buildPosixBreadcrumbs(path);
 }
 
-function buildRemoteBreadcrumbs(path: string): Breadcrumb[] {
-  return ancestorsOf(path).map((ancestor) => ({ label: nameOf(ancestor), path: ancestor }));
+function buildRemoteBreadcrumbs(path: string, connectionNameOf?: ConnectionNameOf): Breadcrumb[] {
+  return ancestorsOf(path).map((ancestor) => {
+    const connectionId = connectionIdOf(ancestor);
+    const isRoot = ancestor === `remote://${connectionId}/`;
+    const label = isRoot && connectionId !== null && connectionNameOf ? connectionNameOf(connectionId) : nameOf(ancestor);
+    return { label, path: ancestor };
+  });
 }
 
 function buildPosixBreadcrumbs(path: string): Breadcrumb[] {

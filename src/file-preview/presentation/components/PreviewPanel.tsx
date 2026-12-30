@@ -13,9 +13,11 @@ interface PreviewPanelProps {
   target: PreviewTarget | null;
   selectionCount: number;
   onOpenExternally: (path: string) => void;
+  /** Preview does not work in this folder yet, such as a folder on a server. */
+  isUnavailable?: boolean;
 }
 
-export function PreviewPanel({ target, selectionCount, onOpenExternally }: PreviewPanelProps) {
+export function PreviewPanel({ target, selectionCount, onOpenExternally, isUnavailable = false }: PreviewPanelProps) {
   const { isPanelVisible, position, sizePx, hidePanel, resizePanel } = usePreviewLayout();
   const debouncedTarget = useDebouncedValue(target, SELECTION_DEBOUNCE_MS);
 
@@ -33,6 +35,11 @@ export function PreviewPanel({ target, selectionCount, onOpenExternally }: Previ
             <PreviewBody key={shownTarget.path} target={shownTarget} variant="panel" onOpenExternally={onOpenExternally} />
           </div>
         </>
+      ) : isUnavailable ? (
+        <PreviewMessage
+          title="Preview is not available on servers yet"
+          detail="Files on a server cannot be previewed yet."
+        />
       ) : (
         <PreviewMessage
           title={selectionCount > 1 ? `${selectionCount} items selected` : "Select a file to preview it"}

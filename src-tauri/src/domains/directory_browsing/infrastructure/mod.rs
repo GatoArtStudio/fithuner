@@ -1,3 +1,3 @@
 mod adapters;
 
-pub use adapters::StdFileSystem;
+pub use adapters::{RemoteFileSystem, RoutingFileSystem, StdFileSystem};

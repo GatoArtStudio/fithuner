@@ -1,4 +1,6 @@
 import type { PaletteItem } from "../command-palette";
+import { selectTabLocation } from "../directory-browsing";
+import { isRemoteLocation, isRemoteLocationOrNull } from "../shared/locations";
 import { activePaneOf, activeTabOf, isSplit, otherPaneOf } from "../workspace";
 import { command } from "./palette-command";
 import type { PaletteStores } from "./palette-sources";
@@ -14,13 +16,16 @@ export function buildWorkspaceCommands(stores: PaletteStores): (PaletteItem | nu
   const session = stores.activeSession();
   const isSearchOpen = session.searchStore.getState().isOpen;
   const isTrashOpen = session.trashViewStore.getState().isOpen;
-  const selectedPaths = session.directoryBrowsingStore.getState().selectedPaths;
+  const activeDirectory = session.directoryBrowsingStore.getState();
+  const isServerShown = isRemoteLocationOrNull(selectTabLocation(activeDirectory));
+  const selectedPaths = activeDirectory.selectedPaths;
   const otherPane = otherPaneOf(workspace, activePane.id);
   const otherSession = otherPane && workspaceState.sessions[activeTabOf(otherPane).sessionId];
   const isOtherPaneShowingTrash = otherSession?.trashViewStore.getState().isOpen ?? false;
-  const otherFolder = isOtherPaneShowingTrash ? null : (otherSession?.directoryBrowsingStore.getState().listing?.path ?? null);
+  const otherLocation = isOtherPaneShowingTrash ? null : (otherSession && selectTabLocation(otherSession.directoryBrowsingStore.getState()));
+  const otherFolder = otherLocation && !isRemoteLocation(otherLocation) ? otherLocation : null;
   const canTransferToOtherPane =
-    otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
+    otherFolder !== null && !isServerShown && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
 
   const transferToOtherPane = (mode: "copy" | "move") => () => {
     if (otherFolder === null) return;

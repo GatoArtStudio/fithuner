@@ -18,6 +18,7 @@ const ICON_PATHS = {
     "M9 18V6l11-2v12 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
   videos: "M3 6h13v12H3z M16 10l5-3v10l-5-3",
   drive: "M3 14h18v6H3z M3 14l3-9h12l3 9 M7 17h.01",
+  server: "M3 4h18v7H3z M3 13h18v7H3z M7 7.5h.01 M7 16.5h.01",
   preview: "M3 5h18v14H3z M15 5v14",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-4.3-4.3",
   settings:

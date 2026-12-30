@@ -1,4 +1,4 @@
-export { createDirectoryBrowsingStore } from "./application/stores/directory-browsing-store";
+export { createDirectoryBrowsingStore, selectTabLocation } from "./application/stores/directory-browsing-store";
 export type { DirectoryBrowsingStore } from "./application/stores/directory-browsing-store";
 export type { DirectoryGateway } from "./application/ports/directory-gateway";
 export { tauriDirectoryGateway } from "./infrastructure/gateways/tauri/tauri-directory-gateway";
