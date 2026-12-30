@@ -1,8 +1,7 @@
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import { usePreviewGateway } from "../../context/PreviewContext";
-import { usePreviewResource } from "../../hooks/usePreviewResource";
-import { loadPdfjs } from "../../rendering/load-pdfjs";
+import { usePdfDocument } from "../../hooks/usePdfDocument";
 import { PreviewAction, PreviewLoading, PreviewMessage } from "../PreviewStates";
 import type { ProviderProps } from "./ProviderProps";
 import styles from "./PdfPreview.module.css";
@@ -35,8 +34,9 @@ function PdfPage({ document: pdf, pageNumber, width }: PdfPageProps) {
     let renderTask: { cancel: () => void; promise: Promise<unknown> } | null = null;
     let isCancelled = false;
 
-    pdf.getPage(pageNumber).then((page) => {
-      if (isCancelled) return;
+    async function renderPage() {
+      const page = await pdf.getPage(pageNumber);
+      if (isCancelled || !canvas) return;
       const baseViewport = page.getViewport({ scale: 1 });
       const cssScale = width / baseViewport.width;
       const pixelRatio = window.devicePixelRatio || 1;
@@ -46,7 +46,11 @@ function PdfPage({ document: pdf, pageNumber, width }: PdfPageProps) {
       canvas.height = Math.floor(viewport.height);
       setHeight(Math.round(baseViewport.height * cssScale));
       renderTask = page.render({ canvas, viewport });
-      renderTask.promise.catch(() => undefined);
+      await renderTask.promise;
+    }
+
+    renderPage().catch((failure: unknown) => {
+      if (!isCancelled) console.warn(`Page ${pageNumber} of the PDF could not be drawn`, failure);
     });
 
     return () => {
@@ -65,12 +69,7 @@ function PdfPage({ document: pdf, pageNumber, width }: PdfPageProps) {
   );
 }
 
-interface LoadedPdf {
-  document: PDFDocumentProxy;
-  loadingTask: PDFDocumentLoadingTask;
-}
-
-function PdfDocumentView({ document: pdf, loadingTask }: LoadedPdf) {
+function PdfDocumentView({ document: pdf }: { document: PDFDocumentProxy }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -85,8 +84,6 @@ function PdfDocumentView({ document: pdf, loadingTask }: LoadedPdf) {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => () => void loadingTask.destroy(), [loadingTask]);
-
   return (
     <div ref={containerRef} className={styles.document}>
       {Array.from({ length: pdf.numPages }, (_, index) => (
@@ -98,13 +95,7 @@ function PdfDocumentView({ document: pdf, loadingTask }: LoadedPdf) {
 
 export default function PdfPreview({ target, onOpenExternally }: ProviderProps) {
   const gateway = usePreviewGateway();
-  const resource = usePreviewResource(`pdf:${target.path}`, async () => {
-    const [pdfjs, response] = await Promise.all([loadPdfjs(), fetch(gateway.assetUrl(target.path))]);
-    if (!response.ok) throw new Error("The PDF could not be read");
-    const data = new Uint8Array(await response.arrayBuffer());
-    const loadingTask = pdfjs.getDocument({ data });
-    return { document: await loadingTask.promise, loadingTask } satisfies LoadedPdf;
-  });
+  const resource = usePdfDocument(gateway.assetUrl(target.path));
 
   if (resource.status === "error") {
     return (
@@ -116,5 +107,5 @@ export default function PdfPreview({ target, onOpenExternally }: ProviderProps) 
     );
   }
   if (resource.status !== "ready") return <PreviewLoading />;
-  return <PdfDocumentView {...resource.data} />;
+  return <PdfDocumentView document={resource.document} />;
 }
