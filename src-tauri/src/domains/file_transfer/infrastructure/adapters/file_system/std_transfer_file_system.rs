@@ -169,7 +169,7 @@ fn map_io_error(error: io::Error) -> FileTransferError {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
     use super::*;
@@ -429,7 +429,8 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    // macOS refuses to create names that are not valid UTF-8.
+    #[cfg(target_os = "linux")]
     #[test]
     fn keeps_the_exact_bytes_of_names_inside_a_copied_folder() {
         let directory = tempfile::tempdir().unwrap();
