@@ -40,10 +40,12 @@ import {
   ExternalDropOverlay,
   FileTransferProvider,
   TransferPanel,
+  useFileTransfer,
 } from "../file-transfer";
 import {
   PlacesProvider,
   Sidebar,
+  usePathEditShortcut,
   usePlaces,
   useNavigationShortcuts,
 } from "../navigation";
@@ -81,6 +83,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   const openEntry = useFileOperations((state) => state.openEntry);
   const renamingPath = useFileOperations((state) => state.renamingPath);
   const isDialogOpen = useFileOperations((state) => state.pendingDeletion !== null);
+  const isTrashDialogOpen = useTrash((state) => state.pendingPurge !== null);
+  const isConflictDialogOpen = useFileTransfer((state) => state.transfers.some((transfer) => transfer.pendingConflict !== null));
   const renderEntryMenuItems = useEntryMenuItems();
   const pinning = usePinnedFolders();
   const loadSettings = useSettings((state) => state.load);
@@ -121,6 +125,9 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   useSearchShortcuts(isSettingsOpen || isTrashOpen);
   useCommandPaletteShortcuts(isSettingsOpen);
   useNavigationShortcuts(isSettingsOpen || isSearchOpen, refreshOpenView);
+  usePathEditShortcut(
+    isSettingsOpen || isDialogOpen || isTrashDialogOpen || isConflictDialogOpen || renamingPath !== null,
+  );
   useWorkspaceShortcuts(isSettingsOpen);
   useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
   useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen);

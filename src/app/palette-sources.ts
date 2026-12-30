@@ -165,6 +165,10 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       keywords: ["find"],
       isAvailable: !isTrashOpen,
     }),
+    command("edit-path", "Edit path", () => session.navigationStore.getState().startEditingPath(), {
+      shortcut: "Ctrl+L",
+      keywords: ["address", "location", "go to"],
+    }),
     command("open-trash", "Open trash", () => stores.openTrash(), {
       keywords: ["bin", "recycle", "deleted", "restore"],
     }),

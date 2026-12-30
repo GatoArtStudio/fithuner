@@ -1,0 +1,19 @@
+.pathBar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.error {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  left: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-surface);
+  color: var(--color-danger);
+}

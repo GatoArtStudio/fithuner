@@ -30,6 +30,7 @@ function createSecondSession(startPath: string): BrowsingSession {
   void navigationStore.getState().navigateTo(startPath);
   return {
     id: `other-${startPath}`,
+    directoryGateway: { listDirectory: vi.fn() },
     directoryBrowsingStore,
     navigationStore,
     searchStore,
@@ -69,6 +70,7 @@ async function createStores() {
   });
   const session: BrowsingSession = {
     id: "main",
+    directoryGateway: { listDirectory: vi.fn() },
     directoryBrowsingStore,
     navigationStore,
     searchStore,
