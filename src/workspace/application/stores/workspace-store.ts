@@ -37,6 +37,8 @@ export interface WorkspaceState<Session extends WorkspaceSession> {
   workspace: Workspace;
   sessions: Record<string, Session>;
   newTab: (paneId?: string) => void;
+  /** Opens a tab in the active pane that starts in the folder, and returns its session. */
+  openTabAt: (path: string) => Session;
   duplicateTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
   closeOtherTabs: (tabId: string) => void;
@@ -108,6 +110,7 @@ export function createWorkspaceStore<Session extends WorkspaceSession>({
       const { session, tab } = openSession(startPath);
       const { workspace, sessions } = get();
       set({ workspace: addTab(workspace, paneId, tab), sessions: { ...sessions, [session.id]: session } });
+      return session;
     }
 
     return {
@@ -117,6 +120,8 @@ export function createWorkspaceStore<Session extends WorkspaceSession>({
       newTab: (paneId) => {
         addSessionTab(paneId ?? get().workspace.activePaneId, pathOfActiveSession());
       },
+
+      openTabAt: (path) => addSessionTab(get().workspace.activePaneId, path),
 
       duplicateTab: (tabId) => {
         const location = findTab(get().workspace, tabId);

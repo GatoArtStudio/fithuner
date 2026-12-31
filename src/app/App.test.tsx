@@ -17,6 +17,7 @@ const savedConnections = vi.hoisted(() => [
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (command: string) => {
+    if (command === "take_open_requests") return [];
     if (command === "list_connections") return savedConnections;
     if (command === "check_for_update") {
       return { currentVersion: "0.1.0", available: null };
