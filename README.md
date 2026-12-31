@@ -81,6 +81,7 @@ pnpm tauri dev
 | Drag | Move to the folder under the pointer |
 | `Ctrl` + drag | Copy instead of move |
 | Hold a drag over a tab | Open that tab, to drop inside one of its folders |
+| Drag a tab | Reorder it, move it to the other pane, or split the view with it |
 | Drag out of the window | Drag the files to another application (copy by default, `Shift` offers move) |
 | `Esc` while dragging | Cancel the drag |
 
@@ -116,7 +117,8 @@ pnpm tauri dev
 - Folders reload after a change, but there is no automatic refresh: press `F5` to see changes made by other programs. See [Remote connections](doc/remote-connections.md).
 
 ## Tabs and split view
-- Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.
+- Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the left or right side, or close the others. Middle click closes a tab.
+- Drag a tab along its bar to reorder it. Drop it on the other pane's tab bar to place it there, at the position under the pointer. Drop it on the files of a single pane to split the view, with the tab on the side of the half under the pointer. Drop it on the files of the other pane to move it there. `Esc` puts a dragged tab back.
 - `Ctrl+\` (or the split button in the toolbar) opens a second pane on the right and `Ctrl+\` again merges the tabs back. Drag the divider, or focus it and use `←` `→`, to resize the panes between 20% and 80%.
 - The pane you click is the active one: the sidebar, the preview panel, Quick Look, the keyboard shortcuts and the command palette work on its current tab.
 - Drag files onto the other pane (its empty area drops into its current folder), or use "Copy to the other pane" and "Move to the other pane" in the command palette.

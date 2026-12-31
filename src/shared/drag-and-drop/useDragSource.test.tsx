@@ -100,6 +100,40 @@ describe("useDragSource", () => {
     expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ mode: "move" }));
   });
 
+  it.each(["Control", "Meta"])("shows copy as soon as %s goes down and move when it goes up, with the pointer still", (key) => {
+    const { store, beginDrag } = setup();
+    act(() => {
+      beginDrag(start, payload);
+      pointer("pointermove", 40, 40);
+    });
+    expect(store.getState().session?.mode).toBe("move");
+
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key })));
+    expect(store.getState().session?.mode).toBe("copy");
+
+    // The flag of the released key can still be set in its own event.
+    act(() => void window.dispatchEvent(new KeyboardEvent("keyup", { key, ctrlKey: key === "Control", metaKey: key === "Meta" })));
+    expect(store.getState().session).toMatchObject({ mode: "move", hoverPath: "/docs", x: 40, y: 40 });
+  });
+
+  it("shows nothing for a modifier key before the drag starts or after it ends", () => {
+    const { store, beginDrag } = setup();
+    const pressCtrl = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Control" }));
+
+    act(() => {
+      beginDrag(start, payload);
+      pressCtrl();
+    });
+    expect(store.getState().session).toBeNull();
+
+    act(() => {
+      pointer("pointermove", 40, 40);
+      pointer("pointerup", 40, 40);
+      pressCtrl();
+    });
+    expect(store.getState().session).toBeNull();
+  });
+
   it("ignores targets that cannot accept the dragged items", () => {
     const { store, onDrop, beginDrag } = setup(() => false);
 

@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties } from "react";
-import { SplitDivider, useWorkspace } from "../workspace";
+import { SplitDivider, TabDragLayer, useWorkspace } from "../workspace";
 import { PaneView } from "./PaneView";
 import styles from "./WorkspaceView.module.css";
 
@@ -19,6 +19,7 @@ export function WorkspaceView() {
           <PaneView paneId={pane.id} />
         </Fragment>
       ))}
+      <TabDragLayer />
     </div>
   );
 }

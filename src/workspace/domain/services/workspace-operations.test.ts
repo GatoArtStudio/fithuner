@@ -12,6 +12,7 @@ import {
   moveTabToPane,
   reorderTab,
   setSplitRatio,
+  splitWithTab,
   splitWorkspace,
   unsplitWorkspace,
 } from "./workspace-operations";
@@ -180,6 +181,48 @@ describe("workspace operations", () => {
 
       expect(moveTabToPane(workspace, "a", "p1")).toBe(workspace);
       expect(moveTabToPane(workspace, "a", "nope")).toBe(workspace);
+    });
+
+    it("lands the tab at the index of the target pane and activates it", () => {
+      const workspace = moveTabToPane(twoPanes(), "a", "p2", 1);
+
+      expect(layout(workspace)).toEqual(["p1:b|b", "p2:c,a,d|a"]);
+      expect(workspace.activePaneId).toBe("p2");
+    });
+
+    it("clamps the index to the tabs of the target pane", () => {
+      expect(layout(moveTabToPane(twoPanes(), "a", "p2", 99))[1]).toBe("p2:c,d,a|a");
+      expect(layout(moveTabToPane(twoPanes(), "a", "p2", -4))[1]).toBe("p2:a,c,d|a");
+    });
+  });
+
+  describe("splitWithTab", () => {
+    it("moves the tab to a new pane on the left, active, with the ratio at the middle", () => {
+      let workspace = setSplitRatio(createWorkspace("p1", tab("a")), 0.3);
+      workspace = addTab(workspace, "p1", tab("b"));
+      workspace = splitWithTab(workspace, "p2", "b", "left");
+
+      expect(layout(workspace)).toEqual(["p2:b|b", "p1:a|a"]);
+      expect(workspace.activePaneId).toBe("p2");
+      expect(workspace.splitRatio).toBe(0.5);
+    });
+
+    it("moves the tab to a new pane on the right", () => {
+      let workspace = addTab(createWorkspace("p1", tab("a")), "p1", tab("b"));
+      workspace = splitWithTab(workspace, "p2", "a", "right");
+
+      expect(layout(workspace)).toEqual(["p1:b|b", "p2:a|a"]);
+      expect(workspace.activePaneId).toBe("p2");
+    });
+
+    it("does nothing for the only tab, an unknown tab or a workspace already split", () => {
+      const single = createWorkspace("p1", tab("a"));
+      const twoTabs = addTab(single, "p1", tab("b"));
+      const split = twoPanes();
+
+      expect(splitWithTab(single, "p2", "a", "right")).toBe(single);
+      expect(splitWithTab(twoTabs, "p2", "nope", "right")).toBe(twoTabs);
+      expect(splitWithTab(split, "p3", "a", "left")).toBe(split);
     });
   });
 
