@@ -1289,7 +1289,12 @@ mod tests {
             .copy_file(&server("/a.bin"), &on_disk(&target), &mut |_| true)
             .unwrap_err();
 
-        assert!(matches!(error, FileTransferError::Unexpected(_)));
+        // Windows reports a rename onto a folder as a refused access, the other systems as another error.
+        assert!(matches!(
+            error,
+            FileTransferError::Unexpected(_) | FileTransferError::PermissionDenied
+        ));
+        assert!(target.is_dir());
         assert_eq!(partial_files_on_disk(directory.path()), 0);
     }
 
