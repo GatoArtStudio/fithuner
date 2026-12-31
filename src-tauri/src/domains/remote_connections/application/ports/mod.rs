@@ -7,6 +7,6 @@ pub use inbound::{
     SaveConnectionUseCase, TrustServerUseCase,
 };
 pub use outbound::{
-    ConnectionRepositoryPort, CredentialStorePort, KeyFilePickerPort, RemoteSessionPort,
-    ServerIdentityPort,
+    ConnectionRepositoryPort, CredentialStorePort, KeyFilePickerPort, RemoteFilesPort,
+    RemoteSessionPort, ServerIdentityPort,
 };

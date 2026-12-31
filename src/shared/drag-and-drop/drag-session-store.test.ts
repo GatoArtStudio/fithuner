@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDragSessionStore } from "./drag-session-store";
 
-const session = { label: "a.txt", itemCount: 1, x: 0, y: 0, hoverPath: null, isCopy: false };
+const session = { label: "a.txt", itemCount: 1, x: 0, y: 0, hoverPath: null, mode: "move" as const };
 
 describe("drag session store", () => {
   it("starts, updates and ends a session", () => {

@@ -2,7 +2,6 @@ import type { ContextMenuItem } from "../shared/components/ContextMenu";
 import type { EntryReference } from "../file-operations";
 import { useClipboardMenuItems } from "../file-clipboard";
 import { selectTabLocation, useDirectoryBrowsing } from "../directory-browsing";
-import { isRemoteLocation } from "../shared/locations";
 import { usePinnedFolders } from "./usePinnedFolders";
 
 export function useEntryMenuItems(): (target: EntryReference | null) => ContextMenuItem[] {
@@ -11,8 +10,7 @@ export function useEntryMenuItems(): (target: EntryReference | null) => ContextM
   const currentLocation = useDirectoryBrowsing(selectTabLocation);
 
   return (target) => {
-    const isServerTarget = isRemoteLocation(target?.path ?? currentLocation ?? "");
-    const clipboardItems = isServerTarget ? [] : renderClipboardItems(target);
+    const clipboardItems = renderClipboardItems(target);
     const folderPath = target ? (target.kind === "directory" ? target.path : null) : currentLocation;
     if (folderPath === null) return clipboardItems;
 

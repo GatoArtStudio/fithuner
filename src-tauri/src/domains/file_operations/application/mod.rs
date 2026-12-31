@@ -2,11 +2,12 @@ mod ports;
 mod use_cases;
 
 pub use ports::{
-    CreateEntryUseCase, DeleteEntriesPermanentlyUseCase, EntryWriterPort, FileOpenerPort,
-    MoveEntriesUseCase, OpenEntryUseCase, RenameEntryUseCase, RestoreEntriesUseCase,
-    TrashEntriesUseCase, TrashPort,
+    CleanOpeningFoldersUseCase, ClockPort, CreateEntryUseCase, DeleteEntriesPermanentlyUseCase,
+    EntryWriterPort, FileOpenerPort, MoveEntriesUseCase, OpenDownloadedCopyUseCase,
+    OpenEntryUseCase, OpeningFolderPort, PrepareOpeningFolderUseCase, RenameEntryUseCase,
+    RestoreEntriesUseCase, TrashEntriesUseCase, TrashPort,
 };
 pub use use_cases::{
-    CreateEntry, DeleteEntriesPermanently, MoveEntries, OpenEntry, RenameEntry, RestoreEntries,
-    TrashEntries,
+    CleanOpeningFolders, CreateEntry, DeleteEntriesPermanently, MoveEntries, OpenDownloadedCopy,
+    OpenEntry, PrepareOpeningFolder, RenameEntry, RestoreEntries, TrashEntries,
 };

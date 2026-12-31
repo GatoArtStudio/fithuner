@@ -13,6 +13,8 @@ export interface FolderSummaryResult {
 
 export interface PreviewGateway {
   readText(path: string, maxBytes: number): Promise<TextPreviewResult | null>;
+  /** The raw bytes of an image on a server. Only server paths are accepted. */
+  readImage(path: string): Promise<ArrayBuffer>;
   summarizeFolder(path: string): Promise<FolderSummaryResult>;
   assetUrl(path: string): string;
 }

@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { highlightDropTarget } from "../../../shared/drag-and-drop/drop-targets";
-import { nameOf } from "../../../shared/locations";
 import { useFileTransfer } from "../context/FileTransferContext";
 import styles from "./ExternalDropOverlay.module.css";
 
 export function ExternalDropOverlay() {
   const target = useFileTransfer((state) => state.externalDropTarget);
+  const label = useFileTransfer((state) => state.externalDropLabel);
 
   useEffect(() => {
     highlightDropTarget(target);
@@ -16,7 +16,7 @@ export function ExternalDropOverlay() {
 
   return (
     <div className={styles.banner} role="status">
-      Drop to copy into {nameOf(target)}
+      Drop to copy into {label}
     </div>
   );
 }

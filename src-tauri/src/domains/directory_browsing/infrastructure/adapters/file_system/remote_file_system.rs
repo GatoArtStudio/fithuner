@@ -83,6 +83,7 @@ fn map_session_error(error: RemoteSessionError) -> FileSystemError {
         }
         RemoteSessionError::TimedOut => FileSystemError::Unexpected(TIMED_OUT_MESSAGE.to_owned()),
         RemoteSessionError::Unexpected(reason) => FileSystemError::Unexpected(reason),
+        other => FileSystemError::Unexpected(other.to_string()),
     }
 }
 

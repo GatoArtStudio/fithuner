@@ -77,10 +77,12 @@ describe("useEntryMenuItems", () => {
     expect(labels[labels.length - 1]).toBe("Unpin from sidebar");
   });
 
-  it("offers no items at all for a file on a server", async () => {
+  it("offers Cut, Copy and Paste for a file on a server, and no pin item", async () => {
     const { renderItems } = await setup();
 
-    expect(renderItems.current({ path: "remote://abc/var/www/index.html", kind: "file" })).toEqual([]);
+    const labels = labelsOf(renderItems.current({ path: "remote://abc/var/www/index.html", kind: "file" }));
+
+    expect(labels).toEqual(["Cut", "Copy", "Paste"]);
   });
 
   it("does not offer a pin item for a file", async () => {

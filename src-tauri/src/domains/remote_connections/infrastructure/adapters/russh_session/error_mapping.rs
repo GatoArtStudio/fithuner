@@ -7,6 +7,7 @@ const UNREACHABLE_MESSAGE: &str = "Could not reach the server";
 const HANDSHAKE_FAILED_MESSAGE: &str = "The secure connection could not be set up with the server";
 const SFTP_UNAVAILABLE_MESSAGE: &str = "The server does not offer file access over SFTP";
 const REFUSED_MESSAGE: &str = "The server refused the request";
+const UNSUPPORTED_MESSAGE: &str = "The server does not support this operation";
 
 pub fn connection_error(error: russh::Error) -> ConnectionError {
     match error {
@@ -29,6 +30,12 @@ pub fn sftp_error(error: SftpError) -> RemoteSessionError {
         SftpError::Status(status) => match status.status_code {
             StatusCode::NoSuchFile => RemoteSessionError::NotFound,
             StatusCode::PermissionDenied => RemoteSessionError::PermissionDenied,
+            StatusCode::NoConnection | StatusCode::ConnectionLost => {
+                RemoteSessionError::NotConnected
+            }
+            StatusCode::OpUnsupported => {
+                RemoteSessionError::Unsupported(UNSUPPORTED_MESSAGE.to_owned())
+            }
             _ => RemoteSessionError::Unexpected(REFUSED_MESSAGE.to_owned()),
         },
         SftpError::Timeout => RemoteSessionError::TimedOut,

@@ -10,4 +10,4 @@ pub use entities::{
 };
 pub use enums::{ConflictResolution, EntryKind, TransferMode};
 pub use errors::FileTransferError;
-pub use services::DestinationGuard;
+pub use services::{DestinationGuard, LocalPlatform, check_local_entry_name};

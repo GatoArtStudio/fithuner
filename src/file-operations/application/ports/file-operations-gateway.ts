@@ -2,6 +2,10 @@ import type { BatchOutcome, EntryMove, NewEntryKind } from "../../domain/entitie
 
 export interface FileOperationsGateway {
   openEntry(path: string): Promise<void>;
+  /** A new private folder where copies of server files are downloaded to be opened. */
+  prepareOpeningFolder(): Promise<string>;
+  /** Opens a copy made by `prepareOpeningFolder`. Refused for anything else. */
+  openDownloadedCopy(path: string): Promise<void>;
   createEntry(parentPath: string, kind: NewEntryKind): Promise<string>;
   renameEntry(path: string, newName: string): Promise<string>;
   trashEntries(paths: string[]): Promise<BatchOutcome>;

@@ -2,7 +2,8 @@ mod inbound;
 mod outbound;
 
 pub use inbound::{
-    CreateEntryUseCase, DeleteEntriesPermanentlyUseCase, MoveEntriesUseCase, OpenEntryUseCase,
+    CleanOpeningFoldersUseCase, CreateEntryUseCase, DeleteEntriesPermanentlyUseCase,
+    MoveEntriesUseCase, OpenDownloadedCopyUseCase, OpenEntryUseCase, PrepareOpeningFolderUseCase,
     RenameEntryUseCase, RestoreEntriesUseCase, TrashEntriesUseCase,
 };
-pub use outbound::{EntryWriterPort, FileOpenerPort, TrashPort};
+pub use outbound::{ClockPort, EntryWriterPort, FileOpenerPort, OpeningFolderPort, TrashPort};

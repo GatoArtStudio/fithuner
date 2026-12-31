@@ -83,6 +83,21 @@ impl Location {
         }
     }
 
+    /// True when both are on this computer, or both on the same connection.
+    pub fn is_on_same_system_as(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Local(_), Self::Local(_)) => true,
+            (
+                Self::Remote { connection_id, .. },
+                Self::Remote {
+                    connection_id: other_id,
+                    ..
+                },
+            ) => connection_id == other_id,
+            _ => false,
+        }
+    }
+
     pub fn starts_with(&self, base: &Self) -> bool {
         match (self, base) {
             (Self::Local(path), Self::Local(base_path)) => path.starts_with(base_path),

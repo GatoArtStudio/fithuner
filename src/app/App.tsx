@@ -130,8 +130,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     if (isTrashOpen) void reloadTrash();
     else void refreshDirectory();
   }, [isTrashOpen, reloadTrash, refreshDirectory]);
-  const previewSource = isSearchOpen ? selectedResult : isTrashOpen || isServerShown ? null : selectedEntry;
-  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen || isServerShown ? 0 : directorySelectionCount;
+  const previewSource = isSearchOpen ? selectedResult : isTrashOpen ? null : selectedEntry;
+  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen ? 0 : directorySelectionCount;
   const previewLayout = usePreviewLayout();
   const previewTarget = useMemo<PreviewTarget | null>(
     () =>
@@ -238,7 +238,6 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
               target={previewTarget}
               selectionCount={selectionCount}
               onOpenExternally={(path) => void openEntry(path)}
-              isUnavailable={isServerShown}
             />
           </div>
         </main>

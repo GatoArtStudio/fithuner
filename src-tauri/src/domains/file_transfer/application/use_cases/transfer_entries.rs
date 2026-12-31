@@ -54,7 +54,7 @@ impl TransferEntriesUseCase for TransferEntries {
 
         let totals = sources
             .iter()
-            .map(|source| TransferPlanner::measure(self.file_system.as_ref(), source))
+            .map(|source| TransferPlanner::measure(self.file_system.as_ref(), source, cancellation))
             .fold(TreeTotals::default(), TreeTotals::plus);
 
         Ok(EntryTransferrer::new(
@@ -72,13 +72,14 @@ impl TransferEntriesUseCase for TransferEntries {
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
     use super::*;
     use crate::domains::file_transfer::application::services::FakeTransferFileSystem;
     use crate::domains::file_transfer::domain::{
-        ConflictDecision, ConflictResolution, TransferConflict, TransferMode, TransferProgress,
+        ConflictDecision, ConflictResolution, EntryInfo, TransferConflict, TransferMode,
+        TransferProgress,
     };
 
     #[derive(Default)]
@@ -288,6 +289,28 @@ mod tests {
 
         assert_eq!(file_system.file_size("/dest/a.txt"), Some(5));
         assert_eq!(file_system.file_size("/dest/a (2).txt"), Some(100));
+    }
+
+    #[test]
+    fn keep_both_fails_instead_of_inventing_a_name_when_the_folder_cannot_be_listed() {
+        let file_system = fixture();
+        file_system.add_file("/src/a.txt", 100);
+        file_system.add_file("/dest/a.txt", 5);
+        file_system.make_unreadable("/dest");
+        let resolver = ScriptedResolver::answering(&[(ConflictResolution::KeepBoth, false)]);
+
+        let outcome = run(
+            &file_system,
+            TransferMode::Copy,
+            &["/src/a.txt"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert!(!file_system.contains("/dest/a (2).txt"));
+        assert_eq!(outcome.failed.len(), 1);
+        assert!(outcome.transferred.is_empty());
     }
 
     #[test]
@@ -688,5 +711,418 @@ mod tests {
         )
         .unwrap();
         assert!(partial.transferred.is_empty());
+    }
+
+    #[test]
+    fn a_move_keeps_a_file_that_appears_in_the_source_during_the_copy() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().on_another_device());
+        file_system.add_directory("/dest");
+        file_system.add_file("/src/album/one.jpg", 10);
+        file_system.add_file_during_copy_of("/src/album/one.jpg", "/src/album/late.jpg");
+
+        let outcome = run(
+            &file_system,
+            TransferMode::Move,
+            &["/src/album"],
+            "/dest",
+            &ScriptedResolver::default(),
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/dest/album/one.jpg"), Some(10));
+        assert!(!file_system.contains("/src/album/one.jpg"));
+        assert_eq!(file_system.file_size("/src/album/late.jpg"), Some(1));
+        assert!(file_system.contains("/src/album"));
+        assert!(outcome.failed.iter().any(|(path, error)| {
+            *path == local("/src/album")
+                && error
+                    .to_string()
+                    .contains("Some items were added during the move and were kept")
+        }));
+    }
+
+    #[test]
+    fn moving_a_folder_into_its_parent_loses_nothing_when_it_holds_a_folder_of_the_same_name() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().on_another_device());
+        file_system.add_directory("/x");
+        file_system.add_file("/x/data/data/a.txt", 3);
+        file_system.add_file("/x/data/data/data/f.txt", 11);
+
+        run(
+            &file_system,
+            TransferMode::Move,
+            &["/x/data/data"],
+            "/x",
+            &ScriptedResolver::default(),
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/x/data/a.txt"), Some(3));
+        assert_eq!(file_system.file_size("/x/data/data/f.txt"), Some(11));
+    }
+
+    /// A tree `depth` folders deep with one file at the bottom. Its entries are made on demand, so a deep
+    /// tree costs nothing to build.
+    struct DeepChain {
+        depth: usize,
+    }
+
+    impl DeepChain {
+        fn level_of(&self, location: &Location) -> Option<usize> {
+            let path = location.as_local()?;
+            let below = path.strip_prefix("/deep").ok()?;
+            Some(below.components().count())
+        }
+
+        fn folder() -> EntryInfo {
+            EntryInfo {
+                kind: EntryKind::Directory,
+                size_in_bytes: 0,
+                modified_at_millis: None,
+            }
+        }
+    }
+
+    impl TransferFileSystemPort for DeepChain {
+        fn entry_info(&self, location: &Location) -> Result<EntryInfo, FileTransferError> {
+            if location.as_local() == Some(Path::new("/dest")) {
+                return Ok(Self::folder());
+            }
+            match self.level_of(location) {
+                Some(level) if level < self.depth => Ok(Self::folder()),
+                Some(level) if level == self.depth => Ok(EntryInfo {
+                    kind: EntryKind::File,
+                    size_in_bytes: 1,
+                    modified_at_millis: None,
+                }),
+                _ => Err(FileTransferError::NotFound),
+            }
+        }
+
+        fn exists(&self, location: &Location) -> Result<bool, FileTransferError> {
+            Ok(self.entry_info(location).is_ok())
+        }
+
+        fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError> {
+            match self.level_of(directory) {
+                Some(level) if level < self.depth => {
+                    Ok(vec![directory.join("d").map_err(FileTransferError::from)?])
+                }
+                _ => Ok(Vec::new()),
+            }
+        }
+
+        fn canonicalize(&self, location: &Location) -> Result<Location, FileTransferError> {
+            Ok(location.clone())
+        }
+
+        fn create_directory(&self, _location: &Location) -> Result<(), FileTransferError> {
+            Err(FileTransferError::Unexpected("not used".into()))
+        }
+
+        fn rename(&self, _from: &Location, _to: &Location) -> Result<(), FileTransferError> {
+            Err(FileTransferError::CrossesDevices)
+        }
+
+        fn remove_entry(&self, _location: &Location) -> Result<(), FileTransferError> {
+            Err(FileTransferError::Unexpected("not used".into()))
+        }
+
+        fn remove_empty_directory(&self, _location: &Location) -> Result<(), FileTransferError> {
+            Err(FileTransferError::Unexpected("not used".into()))
+        }
+
+        fn copy_symlink(
+            &self,
+            _source: &Location,
+            _target: &Location,
+        ) -> Result<(), FileTransferError> {
+            Err(FileTransferError::Unexpected("not used".into()))
+        }
+
+        fn is_same_folder(
+            &self,
+            _source: &Location,
+            _target: &Location,
+        ) -> Result<bool, FileTransferError> {
+            Ok(false)
+        }
+
+        fn copy_file(
+            &self,
+            _source: &Location,
+            _target: &Location,
+            _on_chunk: &mut dyn FnMut(u64) -> bool,
+        ) -> Result<(), FileTransferError> {
+            Err(FileTransferError::Unexpected("not used".into()))
+        }
+    }
+
+    #[test]
+    fn a_tree_nested_past_the_limit_is_measured_without_running_out_of_stack() {
+        let file_system = Arc::new(DeepChain { depth: 100_000 });
+
+        let outcome = TransferEntries::new(file_system)
+            .execute(
+                TransferRequest {
+                    sources: vec![local("/deep")],
+                    destination_directory: local("/dest"),
+                    mode: TransferMode::Copy,
+                },
+                &RecordingProgress::default(),
+                &ScriptedResolver::default(),
+                &CancellationToken::default(),
+            )
+            .unwrap();
+
+        assert!(!outcome.cancelled);
+    }
+
+    #[test]
+    fn a_tree_nested_past_the_limit_is_measured_without_running_out_of_stack_and_honours_a_cancel()
+    {
+        let file_system = Arc::new(DeepChain { depth: 100_000 });
+        let cancellation = CancellationToken::default();
+        cancellation.cancel();
+
+        let outcome = TransferEntries::new(file_system)
+            .execute(
+                TransferRequest {
+                    sources: vec![local("/deep")],
+                    destination_directory: local("/dest"),
+                    mode: TransferMode::Copy,
+                },
+                &RecordingProgress::default(),
+                &ScriptedResolver::default(),
+                &cancellation,
+            )
+            .unwrap();
+
+        assert!(outcome.cancelled);
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_never_replace_each_other_on_a_case_insensitive_disk() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().ignoring_case());
+        file_system.add_directory("/dest");
+        file_system.add_file("/a/Notes.txt", 1);
+        file_system.add_file("/b/notes.txt", 2);
+        let resolver = ScriptedResolver::answering(&[(ConflictResolution::Replace, true)]);
+
+        run(
+            &file_system,
+            TransferMode::Copy,
+            &["/a/Notes.txt", "/b/notes.txt"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/dest/Notes.txt"), Some(1));
+        assert_eq!(file_system.file_size("/dest/notes (2).txt"), Some(2));
+        assert_eq!(resolver.question_count(), 0);
+    }
+
+    #[test]
+    fn moving_names_that_differ_only_in_case_keeps_both_files() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().ignoring_case());
+        file_system.add_directory("/dest");
+        file_system.add_file("/a/Notes.txt", 1);
+        file_system.add_file("/b/notes.txt", 2);
+        let resolver = ScriptedResolver::answering(&[(ConflictResolution::Replace, true)]);
+
+        run(
+            &file_system,
+            TransferMode::Move,
+            &["/a/Notes.txt", "/b/notes.txt"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert!(!file_system.contains("/a/Notes.txt"));
+        assert!(!file_system.contains("/b/notes.txt"));
+        assert_eq!(file_system.file_size("/dest/Notes.txt"), Some(1));
+        assert_eq!(file_system.file_size("/dest/notes (2).txt"), Some(2));
+    }
+
+    #[test]
+    fn folders_that_differ_only_in_case_are_not_merged_on_a_case_insensitive_disk() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().ignoring_case());
+        file_system.add_directory("/dest");
+        file_system.add_file("/a/Dir/x.txt", 1);
+        file_system.add_file("/b/dir/y.txt", 2);
+        let resolver = ScriptedResolver::default();
+
+        run(
+            &file_system,
+            TransferMode::Copy,
+            &["/a/Dir", "/b/dir"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/dest/Dir/x.txt"), Some(1));
+        assert_eq!(file_system.file_size("/dest/dir (2)/y.txt"), Some(2));
+        assert!(!file_system.contains("/dest/Dir/y.txt"));
+        assert_eq!(resolver.question_count(), 0);
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_are_two_files_on_a_case_sensitive_disk() {
+        let file_system = fixture();
+        file_system.add_file("/a/Notes.txt", 1);
+        file_system.add_file("/b/notes.txt", 2);
+        let resolver = ScriptedResolver::default();
+
+        run(
+            &file_system,
+            TransferMode::Copy,
+            &["/a/Notes.txt", "/b/notes.txt"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/dest/Notes.txt"), Some(1));
+        assert_eq!(file_system.file_size("/dest/notes.txt"), Some(2));
+        assert_eq!(resolver.question_count(), 0);
+    }
+
+    #[test]
+    fn merging_into_a_folder_that_was_already_there_still_works_on_a_case_insensitive_disk() {
+        let file_system = Arc::new(FakeTransferFileSystem::new().ignoring_case());
+        file_system.add_directory("/dest");
+        file_system.add_file("/src/album/new.jpg", 1);
+        file_system.add_file("/dest/album/old.jpg", 3);
+        let resolver = ScriptedResolver::default();
+
+        run(
+            &file_system,
+            TransferMode::Copy,
+            &["/src/album"],
+            "/dest",
+            &resolver,
+        )
+        .unwrap();
+
+        assert_eq!(file_system.file_size("/dest/album/new.jpg"), Some(1));
+        assert_eq!(file_system.file_size("/dest/album/old.jpg"), Some(3));
+        assert_eq!(resolver.question_count(), 0);
+    }
+
+    /// A disk where `alias` is another spelling of `stored` (as Unicode normalization makes it on some
+    /// systems). The listing shows only the stored spelling.
+    struct AliasedDisk {
+        inner: Arc<FakeTransferFileSystem>,
+        alias: PathBuf,
+        stored: PathBuf,
+    }
+
+    impl AliasedDisk {
+        fn stored_name(&self, location: &Location) -> Location {
+            match location.as_local() {
+                Some(path) if path == self.alias.as_path() => Location::from(self.stored.clone()),
+                _ => location.clone(),
+            }
+        }
+    }
+
+    impl TransferFileSystemPort for AliasedDisk {
+        fn entry_info(&self, location: &Location) -> Result<EntryInfo, FileTransferError> {
+            self.inner.entry_info(&self.stored_name(location))
+        }
+
+        fn exists(&self, location: &Location) -> Result<bool, FileTransferError> {
+            self.inner.exists(&self.stored_name(location))
+        }
+
+        fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError> {
+            self.inner.read_children(&self.stored_name(directory))
+        }
+
+        fn canonicalize(&self, location: &Location) -> Result<Location, FileTransferError> {
+            self.inner.canonicalize(&self.stored_name(location))
+        }
+
+        fn create_directory(&self, location: &Location) -> Result<(), FileTransferError> {
+            self.inner.create_directory(&self.stored_name(location))
+        }
+
+        fn rename(&self, from: &Location, to: &Location) -> Result<(), FileTransferError> {
+            self.inner
+                .rename(&self.stored_name(from), &self.stored_name(to))
+        }
+
+        fn remove_entry(&self, location: &Location) -> Result<(), FileTransferError> {
+            self.inner.remove_entry(&self.stored_name(location))
+        }
+
+        fn remove_empty_directory(&self, location: &Location) -> Result<(), FileTransferError> {
+            self.inner
+                .remove_empty_directory(&self.stored_name(location))
+        }
+
+        fn copy_symlink(
+            &self,
+            source: &Location,
+            target: &Location,
+        ) -> Result<(), FileTransferError> {
+            self.inner
+                .copy_symlink(&self.stored_name(source), &self.stored_name(target))
+        }
+
+        fn is_same_folder(
+            &self,
+            source: &Location,
+            target: &Location,
+        ) -> Result<bool, FileTransferError> {
+            self.inner.is_same_folder(source, target)
+        }
+
+        fn copy_file(
+            &self,
+            source: &Location,
+            target: &Location,
+            on_chunk: &mut dyn FnMut(u64) -> bool,
+        ) -> Result<(), FileTransferError> {
+            self.inner.copy_file(
+                &self.stored_name(source),
+                &self.stored_name(target),
+                on_chunk,
+            )
+        }
+    }
+
+    #[test]
+    fn another_spelling_of_a_file_written_by_this_transfer_never_replaces_it() {
+        let inner = Arc::new(FakeTransferFileSystem::new());
+        inner.add_directory("/dest");
+        inner.add_file("/a/caf\u{e9}.txt", 1);
+        inner.add_file("/b/cafe\u{301}.txt", 2);
+        let disk = AliasedDisk {
+            inner: inner.clone(),
+            alias: PathBuf::from("/dest/cafe\u{301}.txt"),
+            stored: PathBuf::from("/dest/caf\u{e9}.txt"),
+        };
+        let resolver = ScriptedResolver::answering(&[(ConflictResolution::Replace, true)]);
+
+        TransferEntries::new(Arc::new(disk))
+            .execute(
+                TransferRequest {
+                    sources: vec![local("/a/caf\u{e9}.txt"), local("/b/cafe\u{301}.txt")],
+                    destination_directory: local("/dest"),
+                    mode: TransferMode::Copy,
+                },
+                &RecordingProgress::default(),
+                &resolver,
+                &CancellationToken::default(),
+            )
+            .unwrap();
+
+        assert_eq!(inner.file_size("/dest/caf\u{e9}.txt"), Some(1));
+        assert_eq!(inner.file_size("/dest/cafe\u{301} (2).txt"), Some(2));
+        assert_eq!(resolver.question_count(), 0);
     }
 }

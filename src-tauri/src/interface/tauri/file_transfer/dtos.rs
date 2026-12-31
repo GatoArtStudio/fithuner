@@ -132,7 +132,33 @@ impl TransferConflictDto {
 #[serde(rename_all = "camelCase")]
 pub struct FailedTransferDto {
     path: String,
+    kind: &'static str,
     message: String,
+}
+
+impl FailedTransferDto {
+    fn new(path: String, error: &FileTransferError) -> Self {
+        Self {
+            path,
+            kind: error_kind(error),
+            message: error.to_string(),
+        }
+    }
+}
+
+fn error_kind(error: &FileTransferError) -> &'static str {
+    match error {
+        FileTransferError::NotFound => "notFound",
+        FileTransferError::PermissionDenied => "permissionDenied",
+        FileTransferError::AlreadyExists => "alreadyExists",
+        FileTransferError::InvalidDestination(_) => "invalidDestination",
+        FileTransferError::CrossesDevices => "crossesDevices",
+        FileTransferError::Cancelled => "cancelled",
+        FileTransferError::NotConnected => "notConnected",
+        FileTransferError::SameFolder
+        | FileTransferError::Refused(_)
+        | FileTransferError::Unexpected(_) => "unexpected",
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -152,6 +178,7 @@ pub struct TransferFinishedDto {
     cancelled: bool,
     transferred: Vec<TransferredEntryDto>,
     error: Option<String>,
+    error_kind: Option<&'static str>,
 }
 
 impl TransferFinishedDto {
@@ -163,6 +190,7 @@ impl TransferFinishedDto {
     ) -> Self {
         let rejected_failures = rejected.into_iter().map(|(path, error)| FailedTransferDto {
             path,
+            kind: "unexpected",
             message: error.to_string(),
         });
         match result {
@@ -177,10 +205,7 @@ impl TransferFinishedDto {
                 failed: outcome
                     .failed
                     .into_iter()
-                    .map(|(path, error)| FailedTransferDto {
-                        path: path.to_string(),
-                        message: error.to_string(),
-                    })
+                    .map(|(path, error)| FailedTransferDto::new(path.to_string(), &error))
                     .chain(rejected_failures)
                     .collect(),
                 cancelled: outcome.cancelled,
@@ -193,6 +218,7 @@ impl TransferFinishedDto {
                     })
                     .collect(),
                 error: None,
+                error_kind: None,
             },
             Err(error) => Self {
                 transfer_id: transfer_id.to_owned(),
@@ -202,6 +228,7 @@ impl TransferFinishedDto {
                 cancelled: false,
                 transferred: Vec::new(),
                 error: Some(error.to_string()),
+                error_kind: Some(error_kind(&error)),
             },
         }
     }
@@ -244,10 +271,12 @@ mod tests {
             json!([
                 {
                     "path": Location::from(PathBuf::from("base").join("locked.txt")).to_string(),
+                    "kind": "permissionDenied",
                     "message": "Permission denied"
                 },
                 {
                     "path": "remote://nas",
+                    "kind": "unexpected",
                     "message": "Invalid remote path: the path must start with /"
                 }
             ])
@@ -271,7 +300,11 @@ mod tests {
         assert_eq!(json["error"], "The item does not exist");
         assert_eq!(
             json["failed"],
-            json!([{ "path": "remote://nas/a", "message": "Remote folders are not available" }])
+            json!([{
+                "path": "remote://nas/a",
+                "kind": "unexpected",
+                "message": "Remote folders are not available"
+            }])
         );
     }
 }

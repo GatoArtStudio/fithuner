@@ -1,6 +1,4 @@
 import type { PaletteItem } from "../command-palette";
-import { selectTabLocation } from "../directory-browsing";
-import { isRemoteLocation, isRemoteLocationOrNull } from "../shared/locations";
 import { activePaneOf, activeTabOf, isSplit, otherPaneOf } from "../workspace";
 import { command } from "./palette-command";
 import type { PaletteStores } from "./palette-sources";
@@ -17,15 +15,14 @@ export function buildWorkspaceCommands(stores: PaletteStores): (PaletteItem | nu
   const isSearchOpen = session.searchStore.getState().isOpen;
   const isTrashOpen = session.trashViewStore.getState().isOpen;
   const activeDirectory = session.directoryBrowsingStore.getState();
-  const isServerShown = isRemoteLocationOrNull(selectTabLocation(activeDirectory));
   const selectedPaths = activeDirectory.selectedPaths;
   const otherPane = otherPaneOf(workspace, activePane.id);
   const otherSession = otherPane && workspaceState.sessions[activeTabOf(otherPane).sessionId];
   const isOtherPaneShowingTrash = otherSession?.trashViewStore.getState().isOpen ?? false;
-  const otherLocation = isOtherPaneShowingTrash ? null : (otherSession && selectTabLocation(otherSession.directoryBrowsingStore.getState()));
-  const otherFolder = otherLocation && !isRemoteLocation(otherLocation) ? otherLocation : null;
-  const canTransferToOtherPane =
-    otherFolder !== null && !isServerShown && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
+  /** A folder that is open. A server folder that is disconnected has no listing and cannot take files. */
+  const otherListing = isOtherPaneShowingTrash ? null : (otherSession?.directoryBrowsingStore.getState().listing ?? null);
+  const otherFolder = otherListing?.path ?? null;
+  const canTransferToOtherPane = otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
 
   const transferToOtherPane = (mode: "copy" | "move") => () => {
     if (otherFolder === null) return;

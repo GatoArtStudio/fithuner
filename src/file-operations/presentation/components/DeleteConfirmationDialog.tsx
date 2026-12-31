@@ -9,12 +9,12 @@ export function DeleteConfirmationDialog() {
 
   if (!pendingDeletion) return null;
 
-  const { paths, mode } = pendingDeletion;
+  const { paths, mode, serverName } = pendingDeletion;
   const subject = paths.length === 1 ? `"${nameOf(paths[0])}"` : `${paths.length} items`;
 
   return mode === "permanent" ? (
     <ConfirmDialog
-      title="Delete permanently?"
+      title={serverName === null ? "Delete permanently?" : `Delete permanently from ${serverName}?`}
       message={`${subject} will be deleted for good. This cannot be undone.`}
       confirmLabel="Delete"
       isDanger

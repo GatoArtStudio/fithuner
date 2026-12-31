@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorsOf, nameOf, parentOf, trimTrailingSeparator } from "./location-parts";
+import { ancestorsOf, nameOf, parentFoldersOf, parentOf, trimTrailingSeparator } from "./location-parts";
 
 describe("nameOf", () => {
   it.each([
@@ -84,5 +84,15 @@ describe("ancestorsOf", () => {
 
   it("lists the root alone for a remote root", () => {
     expect(ancestorsOf("remote://abc")).toEqual(["remote://abc/"]);
+  });
+});
+
+describe("parentFoldersOf", () => {
+  it("lists each containing folder once", () => {
+    expect(parentFoldersOf(["/home/ana/a.txt", "/home/ana/b.txt", "/home/c"])).toEqual(["/home/ana", "/home"]);
+  });
+
+  it("works for server paths and skips roots", () => {
+    expect(parentFoldersOf(["remote://abc/var/www/a.html", "remote://abc/"])).toEqual(["remote://abc/var/www"]);
   });
 });

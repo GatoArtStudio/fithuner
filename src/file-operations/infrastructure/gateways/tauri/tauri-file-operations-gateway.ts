@@ -4,6 +4,8 @@ import type { BatchOutcome } from "../../../domain/entities/file-operation";
 
 export const tauriFileOperationsGateway: FileOperationsGateway = {
   openEntry: (path) => invoke<void>("open_entry", { path }),
+  prepareOpeningFolder: () => invoke<string>("prepare_opening_folder"),
+  openDownloadedCopy: (path) => invoke<void>("open_downloaded_copy", { path }),
   createEntry: (parentPath, kind) => invoke<string>("create_entry", { parentPath, kind }),
   renameEntry: (path, newName) => invoke<string>("rename_entry", { path, newName }),
   trashEntries: (paths) => invoke<BatchOutcome>("trash_entries", { paths }),

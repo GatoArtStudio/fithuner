@@ -1,18 +1,30 @@
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{Read, Write};
+use std::path::Path;
 use std::time::UNIX_EPOCH;
 
+use super::super::folder_identity::folders_are_same;
+use super::local_copy::{
+    apply_copied_mode, commit_partial, create_partial_file, local_permission_mode, map_io_error,
+    partial_path_for,
+};
 use crate::domains::file_transfer::application::TransferFileSystemPort;
 use crate::domains::file_transfer::domain::{EntryInfo, EntryKind, FileTransferError};
 use crate::domains::shared_kernel::location::{Location, REMOTE_NOT_AVAILABLE_MESSAGE};
 
 const COPY_BUFFER_BYTES: usize = 1024 * 1024;
-const PARTIAL_FILE_SUFFIX: &str = ".fithuner-part";
 
 pub struct StdTransferFileSystem;
 
 impl TransferFileSystemPort for StdTransferFileSystem {
+    fn is_same_folder(
+        &self,
+        source: &Location,
+        target: &Location,
+    ) -> Result<bool, FileTransferError> {
+        folders_are_same(self, source, self, target)
+    }
+
     fn entry_info(&self, location: &Location) -> Result<EntryInfo, FileTransferError> {
         let metadata = fs::symlink_metadata(local_path(location)?).map_err(map_io_error)?;
         let kind = if metadata.file_type().is_symlink() {
@@ -43,13 +55,16 @@ impl TransferFileSystemPort for StdTransferFileSystem {
         Ok(fs::symlink_metadata(local_path(location)?).is_ok())
     }
 
+    /// Fails when any entry cannot be read: a partial listing must never look like a complete one.
     fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError> {
-        let children = fs::read_dir(local_path(directory)?)
+        fs::read_dir(local_path(directory)?)
             .map_err(map_io_error)?
-            .filter_map(Result::ok)
-            .map(|entry| Location::from(entry.path()))
-            .collect();
-        Ok(children)
+            .map(|entry| {
+                entry
+                    .map(|entry| Location::from(entry.path()))
+                    .map_err(map_io_error)
+            })
+            .collect()
     }
 
     fn canonicalize(&self, location: &Location) -> Result<Location, FileTransferError> {
@@ -75,6 +90,10 @@ impl TransferFileSystemPort for StdTransferFileSystem {
             fs::remove_file(path)
         };
         result.map_err(map_io_error)
+    }
+
+    fn remove_empty_directory(&self, location: &Location) -> Result<(), FileTransferError> {
+        fs::remove_dir(local_path(location)?).map_err(map_io_error)
     }
 
     #[cfg(unix)]
@@ -104,7 +123,7 @@ impl TransferFileSystemPort for StdTransferFileSystem {
         let target = local_path(target)?;
         let partial_path = partial_path_for(target);
         let result = copy_into_partial_file(source, &partial_path, on_chunk)
-            .and_then(|()| fs::rename(&partial_path, target).map_err(map_io_error));
+            .and_then(|()| commit_partial(&partial_path, target));
 
         if result.is_err() {
             let _ = fs::remove_file(&partial_path);
@@ -119,12 +138,6 @@ fn local_path(location: &Location) -> Result<&Path, FileTransferError> {
         .ok_or_else(|| FileTransferError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned()))
 }
 
-fn partial_path_for(target: &Path) -> PathBuf {
-    let mut name = target.file_name().unwrap_or_default().to_os_string();
-    name.push(PARTIAL_FILE_SUFFIX);
-    target.with_file_name(name)
-}
-
 fn copy_into_partial_file(
     source: &Path,
     partial_path: &Path,
@@ -132,7 +145,7 @@ fn copy_into_partial_file(
 ) -> Result<(), FileTransferError> {
     let mut input = File::open(source).map_err(map_io_error)?;
     let source_metadata = input.metadata().map_err(map_io_error)?;
-    let mut output = File::create(partial_path).map_err(map_io_error)?;
+    let mut output = create_partial_file(partial_path).map_err(map_io_error)?;
     let mut buffer = vec![0u8; COPY_BUFFER_BYTES];
 
     loop {
@@ -153,17 +166,7 @@ fn copy_into_partial_file(
         let _ = output.set_modified(modified);
     }
     drop(output);
-    fs::set_permissions(partial_path, source_metadata.permissions()).map_err(map_io_error)
-}
-
-fn map_io_error(error: io::Error) -> FileTransferError {
-    match error.kind() {
-        io::ErrorKind::NotFound => FileTransferError::NotFound,
-        io::ErrorKind::PermissionDenied => FileTransferError::PermissionDenied,
-        io::ErrorKind::AlreadyExists => FileTransferError::AlreadyExists,
-        io::ErrorKind::CrossesDevices => FileTransferError::CrossesDevices,
-        _ => FileTransferError::Unexpected(error.to_string()),
-    }
+    apply_copied_mode(partial_path, local_permission_mode(&source_metadata)).map_err(map_io_error)
 }
 
 #[cfg(test)]
@@ -172,6 +175,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
+    use std::path::PathBuf;
+
+    use super::super::local_copy::PARTIAL_FILE_MARKER;
     use super::*;
     use crate::domains::file_transfer::application::{
         ConflictResolverPort, TransferEntries, TransferEntriesUseCase, TransferProgressPort,
@@ -239,7 +245,7 @@ mod tests {
                 entry
                     .file_name()
                     .to_string_lossy()
-                    .ends_with(PARTIAL_FILE_SUFFIX)
+                    .contains(PARTIAL_FILE_MARKER)
             })
             .count()
     }

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use russh_sftp::client::RawSftpSession;
 use tokio::time::timeout;
 
 use super::authentication::{LoginOutcome, login};
+use crate::domains::remote_connections::infrastructure::adapters::russh_session::server_capabilities::ServerCapabilities;
 use crate::domains::remote_connections::domain::{
     ConnectionError, ConnectionProfile, IdentityCheck, RecordedServerKey, SecretText,
     SessionAttempt,
@@ -93,11 +95,12 @@ pub async fn open_session(
             close(&handle).await;
             Err(error)
         }
-        Ok(Ok((sftp, home))) => Ok(FlowOutcome::Established {
+        Ok(Ok((sftp, home, capabilities))) => Ok(FlowOutcome::Established {
             session: ActiveSession {
                 handle,
                 sftp: Arc::new(sftp),
                 home,
+                capabilities,
             },
             secret_used,
         }),
@@ -125,7 +128,7 @@ fn refusal(
 
 async fn open_sftp(
     handle: &Handle<ClientHandler>,
-) -> Result<(RawSftpSession, RemotePath), ConnectionError> {
+) -> Result<(RawSftpSession, RemotePath, ServerCapabilities), ConnectionError> {
     let channel = handle
         .channel_open_session()
         .await
@@ -134,8 +137,9 @@ async fn open_sftp(
         .request_subsystem(true, "sftp")
         .await
         .map_err(connection_error)?;
-    let sftp = RawSftpSession::new(channel.into_stream());
-    sftp.init().await.map_err(sftp_setup_error)?;
+    let mut sftp = RawSftpSession::new(channel.into_stream());
+    let version = sftp.init().await.map_err(sftp_setup_error)?;
+    let capabilities = negotiate_capabilities(&mut sftp, &version.extensions).await?;
     let home = sftp.realpath(".").await.map_err(sftp_setup_error)?;
     let home_text = home
         .files
@@ -144,7 +148,22 @@ async fn open_sftp(
         .ok_or_else(|| ConnectionError::Unexpected(HOME_UNREADABLE_MESSAGE.to_owned()))?;
     let home_path = RemotePath::parse(home_text)
         .map_err(|_| ConnectionError::Unexpected(HOME_UNREADABLE_MESSAGE.to_owned()))?;
-    Ok((sftp, home_path))
+    Ok((sftp, home_path, capabilities))
+}
+
+/// Reads the limits the server offers and applies them to the requests this session sends.
+async fn negotiate_capabilities(
+    sftp: &mut RawSftpSession,
+    extensions: &HashMap<String, String>,
+) -> Result<ServerCapabilities, ConnectionError> {
+    let capabilities = ServerCapabilities::from_extensions(extensions);
+    if !ServerCapabilities::offers_limits(extensions) {
+        return Ok(capabilities);
+    }
+    let limits = sftp.limits().await.map_err(sftp_setup_error)?;
+    let capabilities = capabilities.with_limits(&limits);
+    sftp.set_limits(limits.into());
+    Ok(capabilities)
 }
 
 async fn close(handle: &Handle<ClientHandler>) {

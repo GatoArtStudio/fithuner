@@ -162,7 +162,7 @@ function PaneContent({ paneId, isActive, session }: PaneContentProps) {
       <div
         ref={listAreaRef}
         className={styles.listArea}
-        data-drop-path={isSearchOpen || isTrashOpen ? undefined : (currentFolderPath ?? undefined)}
+        data-drop-path={isSearchOpen || isTrashOpen || isDisconnected || failedPath !== null ? undefined : (currentFolderPath ?? undefined)}
       >
         {isTrashOpen ? (
           <TrashView />
@@ -183,12 +183,11 @@ function PaneContent({ paneId, isActive, session }: PaneContentProps) {
             onContextMenu={(entry, position) =>
               openContextMenu({
                 target: entry && { path: entry.path, kind: entry.kind },
-                readOnly: isServerShown,
                 ...position,
               })
             }
             isEntryDimmed={(entry) => cutPaths.includes(entry.path)}
-            onQuickLook={isQuickLookEnabled && !isServerShown ? () => openQuickLook() : undefined}
+            onQuickLook={isQuickLookEnabled ? () => openQuickLook() : undefined}
             renderNameEditor={(entry) =>
               isActive && entry.path === renamingPath ? (
                 <InlineRenameInput initialName={entry.name} isDirectory={entry.kind === "directory"} />

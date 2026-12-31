@@ -6,28 +6,46 @@ import { buildPaletteItems } from "./palette-sources";
 import { createBrowsingSessionFactory, type BrowsingSession } from "./browsing-session";
 import { isTrashShownIn, openTrashView } from "./trash-view-actions";
 import {
-  isServerLocationShownIn,
   markConnectionTabsDisconnected,
   reopenConnectionTabs,
-  SERVER_OPEN_UNAVAILABLE_MESSAGE,
+  withConnectionLossReported,
 } from "./remote-tabs";
+import { createServerFileOpener, isWindowsUserAgent } from "./open-server-file";
 import { bindRemoteConnections } from "./bind-remote-connections";
-import { createRemoteConnectionsStore, tauriRemoteConnectionsGateway } from "../remote-connections";
+import {
+  connectionNameOf as nameOfConnection,
+  createRemoteConnectionsStore,
+  tauriRemoteConnectionsGateway,
+} from "../remote-connections";
 import { createUpdatesStore, tauriUpdatesGateway } from "../app-updates";
 import { createCommandPaletteStore } from "../command-palette";
 import { tauriSearchGateway } from "../folder-search";
 import { tauriFolderWatchGateway } from "../folder-watching";
 import { tauriNativeDragGateway } from "../native-drag";
 import { createFileClipboardStore, tauriFileClipboardGateway } from "../file-clipboard";
-import { createFileOperationsStore, tauriFileOperationsGateway } from "../file-operations";
-import { createFileTransferStore, isMoveWithinSameFolder, isValidDropTarget, tauriFileTransferGateway } from "../file-transfer";
+import { createFileOperationsStore, tauriFileOperationsGateway, withoutServerTrash } from "../file-operations";
+import {
+  createFileTransferStore,
+  isMoveWithinSameFolder,
+  isValidDropTarget,
+  resolveDropMode,
+  tauriFileTransferGateway,
+} from "../file-transfer";
 import { createPlacesStore, tauriPlacesGateway } from "../navigation";
 import { createDragSessionStore } from "../shared/drag-and-drop/drag-session-store";
+import type { DragModifiers, DropRequest } from "../shared/drag-and-drop/DragAndDropContext";
 import { findDropTargetAt, isDropBlockedAt } from "../shared/drag-and-drop/drop-targets";
 import { createPreviewStore, tauriPreviewGateway } from "../file-preview";
 import { createSettingsStore, tauriSettingsGateway } from "../settings";
 import { createTrashStore, tauriTrashGateway } from "../trash-bin";
-import { isRemoteLocation } from "../shared/locations";
+import {
+  connectionIdOf,
+  describeLocation,
+  describeLocationsIn,
+  describePath,
+  isRemoteLocation,
+  trimTrailingSeparator,
+} from "../shared/locations";
 import { createUndoStore } from "../undo-history";
 import { createToastStore } from "../shared/notifications/toast-store";
 import {
@@ -60,26 +78,44 @@ export function composeApplication() {
   });
   const activeSession = () => selectActiveSession(workspaceStore.getState());
   const activeDirectory = () => activeSession().directoryBrowsingStore.getState();
-  const refreshAllSessions = async () => {
+  /** Reloads the local folders, and the server folders among `touchedFolders`, which keep their selection. */
+  const refreshAfterChange = async (touchedFolders: string[] = []) => {
+    const touched = new Set(touchedFolders.map(trimTrailingSeparator));
     const sessions = Object.values(workspaceStore.getState().sessions);
-    await Promise.all(sessions.map((session) => session.directoryBrowsingStore.getState().refresh()));
+    await Promise.all(
+      sessions.map(async (session) => {
+        const directory = session.directoryBrowsingStore.getState();
+        const location = selectTabLocation(directory);
+        if (location !== null && isRemoteLocation(location)) {
+          if (touched.has(trimTrailingSeparator(location))) await directory.reload();
+          return;
+        }
+        await directory.refresh();
+      }),
+    );
   };
+
+  /** The name a person sees for a server, or the unknown name while the connection list is still loading. */
+  const connectionNameOfId = (connectionId: string) =>
+    nameOfConnection(remoteConnectionsStore.getState().connections, connectionId);
+  const describeLocationOf = (location: string) => describeLocation(location, connectionNameOfId);
+  const describeMessage = (message: string) => describeLocationsIn(message, connectionNameOfId);
+  const notifyError = (message: string) => toastStore.getState().push(describeMessage(message), "error");
 
   /**
    * The only folder and selection that file actions may use. While the active session shows the trash,
-   * the folder underneath is hidden, so every action gets no folder and no selection.
+   * the folder underneath is hidden. A tab that shows a server folder without a connection has no listing,
+   * so it gives no folder and no selection either.
    */
   const isTrashShown = () => isTrashShownIn(activeSession());
-  /** Servers are read only: a folder on a server gives no folder and no selection, like the trash does. */
-  const isNoFolderShown = () => isTrashShown() || isServerLocationShownIn(activeSession());
   const actionTarget = {
-    currentDirectoryPath: (): string | null => (isNoFolderShown() ? null : (activeDirectory().listing?.path ?? null)),
-    selectedPaths: (): string[] => (isNoFolderShown() ? [] : activeDirectory().selectedPaths),
+    currentDirectoryPath: (): string | null => (isTrashShown() ? null : (activeDirectory().listing?.path ?? null)),
+    selectedPaths: (): string[] => (isTrashShown() || activeDirectory().listing === null ? [] : activeDirectory().selectedPaths),
   };
 
   const trashStore = createTrashStore({
     gateway: tauriTrashGateway,
-    onRestored: refreshAllSessions,
+    onRestored: () => refreshAfterChange(),
     notify: (message, tone) => toastStore.getState().push(message, tone),
   });
   const reloadTrashIfShown = () => {
@@ -95,76 +131,87 @@ export function composeApplication() {
     void openTrashView(activeSession(), trashStore);
   };
 
+  /** Server files never reach the trash, so every change to them goes through the guard. */
+  const fileOperationsGateway = withoutServerTrash(tauriFileOperationsGateway);
   const undoStore = createUndoStore({
-    gateway: tauriFileOperationsGateway,
+    gateway: fileOperationsGateway,
     afterChange: async () => {
       const sessions = Object.values(workspaceStore.getState().sessions);
       await Promise.all(sessions.map((session) => session.directoryBrowsingStore.getState().reload()));
       reloadTrashIfShown();
     },
-    notify: (message, tone) => toastStore.getState().push(message, tone),
+    notify: (message, tone) => toastStore.getState().push(describeMessage(message), tone),
     isBlocked: isTrashShown,
   });
+  const markTabsOfPathDisconnected = (path: string) => {
+    const connectionId = connectionIdOf(path);
+    if (connectionId !== null) markConnectionTabsDisconnected(workspaceStore.getState().sessions, connectionId);
+  };
   const fileOperationsStore = createFileOperationsStore({
-    gateway: tauriFileOperationsGateway,
+    gateway: fileOperationsGateway,
     onCompleted: (event) => {
-      undoStore.getState().record(undoActionFromOperation(event));
+      const action = undoActionFromOperation(event);
+      if (action) undoStore.getState().record(action);
       if (event.type === "trashed") reloadTrashIfShown();
     },
-    openUnavailableReason: (path) => (isRemoteLocation(path) ? SERVER_OPEN_UNAVAILABLE_MESSAGE : null),
+    openServerFile: (path) => openServerFile(path),
     directory: {
       currentDirectoryPath: actionTarget.currentDirectoryPath,
       selectedPaths: actionTarget.selectedPaths,
-      refresh: refreshAllSessions,
+      refresh: refreshAfterChange,
       selectEntry: (path) => activeDirectory().selectOnly(path),
     },
-    notifyError: (message) => toastStore.getState().push(message, "error"),
+    notifyError,
     shouldConfirmTrash: () => settingsStore.getState().settings.browsing.confirmBeforeTrash,
+    connectionNameOf: connectionNameOfId,
+    onNotConnected: markTabsOfPathDisconnected,
   });
 
   const fileTransferStore = createFileTransferStore({
     gateway: tauriFileTransferGateway,
-    refreshDirectory: refreshAllSessions,
+    refreshDirectory: refreshAfterChange,
     resolveDropTargetAt: findDropTargetAt,
     currentDirectoryPath: actionTarget.currentDirectoryPath,
-    isDropBlockedAt: (x, y) => isDropBlockedAt(x, y) || isServerDropTargetAt(x, y),
-    notify: (message, tone) => toastStore.getState().push(message, tone),
+    isDropBlockedAt,
+    notify: (message, tone) => toastStore.getState().push(describeMessage(message), tone),
     onTransferFinished: (finished) => {
       const action = undoActionFromTransfer(finished);
       if (action) undoStore.getState().record(action);
     },
+    describeLocation: describeLocationOf,
+    onNotConnected: markTabsOfPathDisconnected,
   });
 
-  /** The one way the clipboard starts a transfer. Servers are read only, so a transfer that touches one never starts. */
-  const startClipboardTransfer = (request: { sources: string[]; destinationDirectory: string; mode: "copy" | "move" }) => {
-    if (isRemoteLocation(request.destinationDirectory) || request.sources.some(isRemoteLocation)) return Promise.resolve();
-    return fileTransferStore.getState().startTransfer(request);
-  };
+  const openServerFile = createServerFileOpener({
+    gateway: fileOperationsGateway,
+    openingRunsScripts: isWindowsUserAgent(navigator.userAgent),
+    startTransfer: (request, options) => fileTransferStore.getState().startTransfer(request, options),
+    notify: (message, tone) => toastStore.getState().push(describeMessage(message), tone),
+    onNotConnected: markTabsOfPathDisconnected,
+  });
+
   const fileClipboardStore = createFileClipboardStore({
     gateway: tauriFileClipboardGateway,
     directory: actionTarget,
-    startTransfer: startClipboardTransfer,
-    notifyError: (message) => toastStore.getState().push(message, "error"),
+    startTransfer: async (request) => {
+      await fileTransferStore.getState().startTransfer(request);
+    },
+    notifyError,
   });
 
   const dragSessionStore = createDragSessionStore();
-  function isServerDropTargetAt(x: number, y: number): boolean {
-    const target = findDropTargetAt(x, y);
-    return target !== null && isRemoteLocation(target);
-  }
   const dragAndDrop = {
     store: dragSessionStore,
-    canDrop: (paths: string[], targetPath: string) =>
-      !isRemoteLocation(targetPath) && !paths.some(isRemoteLocation) && isValidDropTarget(paths, targetPath),
-    onDrop: ({ paths, targetPath, isCopy }: { paths: string[]; targetPath: string; isCopy: boolean }) => {
-      if (isRemoteLocation(targetPath) || paths.some(isRemoteLocation)) return;
-      if (!isCopy && isMoveWithinSameFolder(paths, targetPath)) return;
-      void fileTransferStore.getState().startTransfer({
-        sources: paths,
-        destinationDirectory: targetPath,
-        mode: isCopy ? "copy" : "move",
-      });
+    canDrop: (paths: string[], targetPath: string) => isValidDropTarget(paths, targetPath),
+    modeFor: (paths: string[], targetPath: string, modifiers: DragModifiers) =>
+      resolveDropMode(paths, targetPath, modifiers),
+    describeLocation: describeLocationOf,
+    onDrop: ({ paths, targetPath, mode }: DropRequest) => {
+      if (mode === "move" && isMoveWithinSameFolder(paths, targetPath)) return;
+      void fileTransferStore.getState().startTransfer({ sources: paths, destinationDirectory: targetPath, mode });
     },
+    /** Server files cannot be carried to other applications, so a drag of them stays inside Fithuner. */
+    canLeaveWindow: (paths: string[]) => !paths.some(isRemoteLocation),
     onLeaveWindow: ({ paths, mode }: { paths: string[]; mode: "copy" | "move" }) => {
       if (paths.some(isRemoteLocation)) return;
       tauriNativeDragGateway.start(paths, mode).catch((failure: unknown) => {
@@ -180,7 +227,7 @@ export function composeApplication() {
       tauriFileTransferGateway.subscribeToExternalDrags(fileTransferStore.getState().handleExternalDrag),
       tauriUpdatesGateway.subscribeToDownload(updatesStore.getState().handleDownloadEvent),
       tauriFolderWatchGateway.subscribe(folderWatching.handleFolderChanged),
-      tauriNativeDragGateway.subscribeToFinished(() => void refreshAllSessions()),
+      tauriNativeDragGateway.subscribeToFinished(() => void refreshAfterChange()),
       tauriSearchGateway.subscribe((event) => {
         for (const session of Object.values(workspaceStore.getState().sessions)) {
           session.searchStore.getState().handleEvent(event);
@@ -227,6 +274,7 @@ export function composeApplication() {
 
   const paletteStores = {
     activeSession,
+    describePath: (location: string) => describePath(location, connectionNameOfId),
     notify: (message: string) => toastStore.getState().push(message),
     placesStore,
     fileOperationsStore,
@@ -255,7 +303,7 @@ export function composeApplication() {
     workspaceStore,
     undoStore,
     commandPaletteStore,
-    previewGateway: tauriPreviewGateway,
+    previewGateway: withConnectionLossReported(tauriPreviewGateway, markTabsOfPathDisconnected),
     settingsStore,
     placesStore,
     fileOperationsStore,

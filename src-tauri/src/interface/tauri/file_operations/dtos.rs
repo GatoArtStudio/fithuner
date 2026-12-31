@@ -52,6 +52,7 @@ impl From<FileOperationError> for FileOperationErrorDto {
                 FileOperationError::AlreadyExists => "alreadyExists",
                 FileOperationError::NotFound => "notFound",
                 FileOperationError::PermissionDenied => "permissionDenied",
+                FileOperationError::NotConnected => "notConnected",
                 FileOperationError::Unsupported(_) => "unsupported",
                 FileOperationError::InvalidName(_) => "invalidName",
                 FileOperationError::Unexpected(_) => "unexpected",

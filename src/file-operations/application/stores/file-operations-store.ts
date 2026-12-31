@@ -7,20 +7,20 @@ import type {
   NewEntryKind,
 } from "../../domain/entities/file-operation";
 import { validateEntryName } from "../../domain/services/validate-entry-name";
-import { nameOf } from "../../../shared/locations";
+import { connectionIdOf, isRemoteLocation, nameOf, parentFoldersOf } from "../../../shared/locations";
 import type { FileOperationsGateway } from "../ports/file-operations-gateway";
 
 export interface ContextMenuRequest {
   target: EntryReference | null;
   x: number;
   y: number;
-  /** A read-only folder (a server): only the items that work there are offered. */
-  readOnly?: boolean;
 }
 
 export interface PendingDeletion {
   paths: string[];
   mode: "trash" | "permanent";
+  /** The name of the server the paths are on. Server files are only ever deleted permanently. */
+  serverName: string | null;
 }
 
 export interface FileOperationsState {
@@ -48,14 +48,18 @@ export interface FileOperationsDependencies {
   directory: {
     currentDirectoryPath: () => string | null;
     selectedPaths: () => string[];
-    refresh: () => Promise<void>;
+    /** Reloads what the change touched: the folders listed here, and every local folder. */
+    refresh: (touchedFolders: string[]) => Promise<void>;
     selectEntry: (path: string) => void;
   };
   notifyError: (message: string) => void;
-  /** A message when the file cannot be opened from here, such as a file on a server. Null when it can. */
-  openUnavailableReason?: (path: string) => string | null;
+  /** Opens a file on a server. It is a copy that the caller downloads first, so it never touches the server file. */
+  openServerFile: (path: string) => Promise<void>;
   shouldConfirmTrash?: () => boolean;
   onCompleted?: (event: FileOperationEvent) => void;
+  connectionNameOf?: (connectionId: string) => string;
+  /** Called with a path whose server answered that it is not connected, so its tabs show as disconnected. */
+  onNotConnected?: (path: string) => void;
 }
 
 function toFileOperationError(failure: unknown): FileOperationError {
@@ -69,16 +73,34 @@ export function createFileOperationsStore({
   gateway,
   directory,
   notifyError,
-  openUnavailableReason = () => null,
+  openServerFile,
   shouldConfirmTrash = () => false,
   onCompleted,
+  connectionNameOf = () => "server",
+  onNotConnected = () => undefined,
 }: FileOperationsDependencies): FileOperationsStore {
+  function reportError(error: FileOperationError, path: string) {
+    if (error.kind === "notConnected") onNotConnected(path);
+    notifyError(error.message);
+  }
+
   function reportFailures(action: string, outcome: BatchOutcome) {
     const [firstFailure] = outcome.failed;
     if (!firstFailure) return;
     const extraCount = outcome.failed.length - 1;
     const suffix = extraCount > 0 ? ` (and ${extraCount} more)` : "";
+    if (firstFailure.error.kind === "notConnected") onNotConnected(firstFailure.path);
     notifyError(`Could not ${action} "${nameOf(firstFailure.path)}": ${firstFailure.error.message}${suffix}`);
+  }
+
+  function serverNameOf(paths: string[]): string | null {
+    const [firstPath] = paths;
+    const connectionId = firstPath === undefined ? null : connectionIdOf(firstPath);
+    return connectionId === null ? null : connectionNameOf(connectionId);
+  }
+
+  function deletionOf(paths: string[], mode: PendingDeletion["mode"]): PendingDeletion {
+    return { paths, mode, serverName: serverNameOf(paths) };
   }
 
   async function removeEntries(
@@ -92,9 +114,9 @@ export function createFileOperationsStore({
       reportFailures(action, outcome);
       if (outcome.succeeded.length > 0) onRemoved?.(outcome.succeeded);
     } catch (failure) {
-      notifyError(toFileOperationError(failure).message);
+      reportError(toFileOperationError(failure), paths[0] ?? "");
     }
-    await directory.refresh();
+    await directory.refresh(parentFoldersOf(paths));
   }
 
   const trashEntries = (paths: string[]) =>
@@ -109,15 +131,14 @@ export function createFileOperationsStore({
     contextMenu: null,
 
     openEntry: async (path) => {
-      const unavailableReason = openUnavailableReason(path);
-      if (unavailableReason !== null) {
-        notifyError(unavailableReason);
+      if (isRemoteLocation(path)) {
+        await openServerFile(path);
         return;
       }
       try {
         await gateway.openEntry(path);
       } catch (failure) {
-        notifyError(toFileOperationError(failure).message);
+        reportError(toFileOperationError(failure), path);
       }
     },
 
@@ -127,11 +148,11 @@ export function createFileOperationsStore({
       try {
         const createdPath = await gateway.createEntry(parentPath, kind);
         onCompleted?.({ type: "created", path: createdPath });
-        await directory.refresh();
+        await directory.refresh([parentPath]);
         directory.selectEntry(createdPath);
         set({ renamingPath: createdPath, renameError: null });
       } catch (failure) {
-        notifyError(toFileOperationError(failure).message);
+        reportError(toFileOperationError(failure), parentPath);
       }
     },
 
@@ -159,7 +180,7 @@ export function createFileOperationsStore({
       try {
         const renamedPath = await gateway.renameEntry(path, newName);
         onCompleted?.({ type: "renamed", from: path, to: renamedPath });
-        await directory.refresh();
+        await directory.refresh(parentFoldersOf([path]));
         directory.selectEntry(renamedPath);
         set({ renamingPath: null, renameError: null });
       } catch (failure) {
@@ -168,7 +189,7 @@ export function createFileOperationsStore({
           set({ renameError: error.message });
         } else {
           set({ renamingPath: null, renameError: null });
-          notifyError(error.message);
+          reportError(error, path);
         }
       }
     },
@@ -176,8 +197,13 @@ export function createFileOperationsStore({
     trashSelected: async () => {
       const paths = directory.selectedPaths();
       if (paths.length === 0) return;
+      // Server files have no trash: they always ask first, whatever the trash setting says.
+      if (paths.some(isRemoteLocation)) {
+        set({ pendingDeletion: deletionOf(paths, "permanent") });
+        return;
+      }
       if (shouldConfirmTrash()) {
-        set({ pendingDeletion: { paths, mode: "trash" } });
+        set({ pendingDeletion: deletionOf(paths, "trash") });
         return;
       }
       await trashEntries(paths);
@@ -185,7 +211,7 @@ export function createFileOperationsStore({
 
     requestPermanentDelete: () => {
       const paths = directory.selectedPaths();
-      if (paths.length > 0) set({ pendingDeletion: { paths, mode: "permanent" } });
+      if (paths.length > 0) set({ pendingDeletion: deletionOf(paths, "permanent") });
     },
 
     confirmDeletion: async () => {

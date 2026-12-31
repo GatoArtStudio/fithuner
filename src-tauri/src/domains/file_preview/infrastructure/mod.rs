@@ -1,3 +1,3 @@
 mod adapters;
 
-pub use adapters::StdPreviewSource;
+pub use adapters::{RemotePreviewSource, RoutingPreviewSource, StdPreviewSource};
