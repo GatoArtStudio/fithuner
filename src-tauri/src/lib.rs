@@ -1,7 +1,7 @@
 mod domains;
 mod interface;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ::tauri::{Emitter, Manager};
 
@@ -51,6 +51,15 @@ use domains::folder_watching::application::{
 use domains::folder_watching::infrastructure::{NoopFolderWatcher, NotifyFolderWatcher};
 use domains::native_drag::application::{StartNativeDrag, StartNativeDragUseCase};
 use domains::native_drag::infrastructure::{OsDragAdapter, StdEntryChecker};
+#[cfg(target_os = "linux")]
+use domains::open_requests::application::DefaultFileManagerPort;
+use domains::open_requests::application::{
+    QueueOpenRequests, QueueOpenRequestsUseCase, TakeOpenRequests, TakeOpenRequestsUseCase,
+};
+use domains::open_requests::domain::OpenRequestQueue;
+#[cfg(target_os = "linux")]
+use domains::open_requests::infrastructure::GioDefaultFileManager;
+use domains::open_requests::infrastructure::{StdPathInspector, TauriOpenRequestsNotifier};
 use domains::places::application::{ListPlaces, ListPlacesUseCase};
 use domains::places::infrastructure::OsPlacesProvider;
 use domains::remote_connections::application::{
@@ -76,9 +85,14 @@ use domains::trash_bin::application::{
     RestoreTrashedEntries, RestoreTrashedEntriesUseCase,
 };
 use domains::trash_bin::infrastructure::{SystemTrashOpener, TrashCrateBin};
+#[cfg(target_os = "linux")]
+use interface::dbus::file_manager::start_file_manager_service;
 use interface::tauri::app_updates::commands::DownloadInProgress;
 use interface::tauri::folder_watching::commands::FOLDER_CHANGED_EVENT;
 use interface::tauri::folder_watching::dtos::FolderChangedDto;
+use interface::tauri::open_requests::single_instance::{
+    current_working_directory, queue_arguments, single_instance_enabled, single_instance_plugin,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -233,8 +247,42 @@ pub fn run() {
     let search_sessions =
         Arc::new(interface::tauri::folder_search::sessions::SearchSessions::default());
 
-    let builder = ::tauri::Builder::default()
+    let open_request_queue = Arc::new(Mutex::new(OpenRequestQueue::default()));
+    let take_open_requests: Arc<dyn TakeOpenRequestsUseCase> =
+        Arc::new(TakeOpenRequests::new(open_request_queue.clone()));
+
+    let builder = ::tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = if single_instance_enabled() {
+        builder.plugin(single_instance_plugin())
+    } else {
+        builder
+    };
+    let builder = builder
         .setup(move |app| {
+            let queue: Arc<dyn QueueOpenRequestsUseCase> = Arc::new(QueueOpenRequests::new(
+                open_request_queue,
+                Arc::new(StdPathInspector),
+                Arc::new(TauriOpenRequestsNotifier::new(app.handle().clone())),
+            ));
+            let working_directory = current_working_directory();
+            let startup_arguments = std::env::args_os()
+                .map(|argument| argument.to_string_lossy().into_owned())
+                .collect();
+            queue_arguments(queue.clone(), startup_arguments, working_directory);
+
+            #[cfg(target_os = "linux")]
+            if single_instance_enabled() {
+                let default_file_manager: Arc<dyn DefaultFileManagerPort> =
+                    Arc::new(GioDefaultFileManager);
+                ::tauri::async_runtime::spawn(start_file_manager_service(
+                    app.handle().clone(),
+                    queue.clone(),
+                    default_file_manager,
+                ));
+            }
+            app.manage(queue);
+
             ::tauri::async_runtime::spawn_blocking(move || {
                 if let Err(error) = clean_opening_folders.execute() {
                     log::warn!("Old copies opened from servers could not be removed: {error}");
@@ -324,7 +372,8 @@ pub fn run() {
         .manage(connect_to_server)
         .manage(trust_server)
         .manage(forget_server_identity)
-        .manage(disconnect_from_server);
+        .manage(disconnect_from_server)
+        .manage(take_open_requests);
 
     #[cfg(desktop)]
     let builder = builder
@@ -375,7 +424,8 @@ pub fn run() {
             interface::tauri::remote_connections::commands::connect_to_server,
             interface::tauri::remote_connections::commands::trust_server,
             interface::tauri::remote_connections::commands::forget_server_identity,
-            interface::tauri::remote_connections::commands::disconnect_from_server
+            interface::tauri::remote_connections::commands::disconnect_from_server,
+            interface::tauri::open_requests::commands::take_open_requests
         ])
         .run(::tauri::generate_context!())
         .expect("error while running tauri application");
