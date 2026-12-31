@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { formatFileSize, formatModifiedDate } from "../../../directory-browsing";
 import { ContextMenu, type ContextMenuItem } from "../../../shared/components/ContextMenu";
 import { Icon } from "../../../shared/icons/Icon";
+import { pageStep, shouldFollowCursor, targetIndexForKey } from "../../../shared/selection";
 import { countLabel } from "../../domain/services/trash-messages";
 import { selectListedIds } from "../../domain/services/listed-selection";
 import { useTrash } from "../context/TrashContext";
@@ -29,9 +30,14 @@ export function TrashView() {
   const requestPurge = useTrash((state) => state.requestPurge);
   const requestEmpty = useTrash((state) => state.requestEmpty);
   const storedSelectedIds = useTrashView((state) => state.selectedIds);
+  const isCursorFollowed = useTrashView((state) =>
+    shouldFollowCursor({ selected: state.selectedIds, anchor: state.selectionAnchor }),
+  );
   const selectOnly = useTrashView((state) => state.selectOnly);
   const toggleSelection = useTrashView((state) => state.toggleSelection);
+  const extendSelectionTo = useTrashView((state) => state.extendSelectionTo);
   const selectAll = useTrashView((state) => state.selectAll);
+  const invertSelection = useTrashView((state) => state.invertSelection);
   const clearSelection = useTrashView((state) => state.clearSelection);
   const closeTrash = useTrashView((state) => state.close);
 
@@ -42,6 +48,7 @@ export function TrashView() {
   );
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const lastSelectedId = selectedIds[selectedIds.length - 1];
+  const entryIds = useMemo(() => entries.map((entry) => entry.id), [entries]);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -60,15 +67,10 @@ export function TrashView() {
   }, []);
 
   useEffect(() => {
-    if (!lastSelectedId) return;
+    if (!lastSelectedId || !isCursorFollowed) return;
     const index = entries.findIndex((entry) => entry.id === lastSelectedId);
     if (index !== -1) virtualizer.scrollToIndex(index);
-  }, [lastSelectedId, entries, virtualizer]);
-
-  function moveSelectionTo(index: number) {
-    const target = entries[Math.max(0, Math.min(index, entries.length - 1))];
-    if (target) selectOnly(target.id);
-  }
+  }, [lastSelectedId, isCursorFollowed, entries, virtualizer]);
 
   function openMenuAt(x: number, y: number) {
     setMenu({ x, y, trigger: listRef.current });
@@ -84,8 +86,21 @@ export function TrashView() {
     setMenu(null);
   }
 
+  function handleRowMouseDown(event: MouseEvent) {
+    if (!event.shiftKey) return;
+    // Stops the browser from selecting the text between the anchor and the clicked row.
+    event.preventDefault();
+    listRef.current?.focus({ preventScroll: true });
+  }
+
   function handleRowClick(event: MouseEvent, id: string) {
-    if (event.ctrlKey || event.metaKey) toggleSelection(id);
+    if (event.shiftKey) extendSelectionTo(id, entryIds, event.ctrlKey || event.metaKey);
+    else if (event.ctrlKey || event.metaKey) toggleSelection(id);
+    else selectOnly(id);
+  }
+
+  function moveCursorTo(id: string, event: KeyboardEvent) {
+    if (event.shiftKey) extendSelectionTo(id, entryIds, event.ctrlKey || event.metaKey);
     else selectOnly(id);
   }
 
@@ -98,20 +113,19 @@ export function TrashView() {
 
   function handleKeyDown(event: KeyboardEvent) {
     const currentIndex = entries.findIndex((entry) => entry.id === lastSelectedId);
+    const targetIndex = targetIndexForKey(
+      event.key,
+      currentIndex,
+      entries.length,
+      pageStep(scrollContainerRef.current?.clientHeight ?? 0, ROW_HEIGHT),
+    );
+    if (targetIndex !== null) {
+      moveCursorTo(entries[targetIndex].id, event);
+      event.preventDefault();
+      return;
+    }
 
     switch (event.key) {
-      case "ArrowDown":
-        moveSelectionTo(currentIndex + 1);
-        break;
-      case "ArrowUp":
-        moveSelectionTo(currentIndex === -1 ? 0 : currentIndex - 1);
-        break;
-      case "Home":
-        moveSelectionTo(0);
-        break;
-      case "End":
-        moveSelectionTo(entries.length - 1);
-        break;
       case "Delete":
         requestPurge(selectedIds);
         break;
@@ -128,7 +142,8 @@ export function TrashView() {
       case "a":
       case "A":
         if (!(event.ctrlKey || event.metaKey)) return;
-        selectAll(entries.map((entry) => entry.id));
+        if (event.shiftKey) invertSelection(entryIds);
+        else selectAll(entryIds);
         break;
       default:
         return;
@@ -197,6 +212,7 @@ export function TrashView() {
                       aria-selected={isSelected}
                       className={`${styles.row} ${isSelected ? styles.selected : ""}`}
                       style={{ height: ROW_HEIGHT, transform: `translateY(${virtualRow.start}px)` }}
+                      onMouseDown={handleRowMouseDown}
                       onClick={(event) => handleRowClick(event, entry.id)}
                       onContextMenu={(event) => handleRowContextMenu(event, entry.id)}
                     >

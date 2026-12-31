@@ -38,6 +38,7 @@ import { SplitToggleButton, TabBar, useWorkspace } from "../workspace";
 import { TrashView, useTrash, useTrashView } from "../trash-bin";
 import type { BrowsingSession } from "./browsing-session";
 import { goToTypedPath } from "./go-to-typed-path";
+import { useTabDropPaths } from "./useTabDropPaths";
 import { SessionProviders } from "./SessionProviders";
 import { TabTitle } from "./TabTitle";
 import styles from "./PaneView.module.css";
@@ -75,6 +76,7 @@ function PaneContent({ paneId, isActive, session }: PaneContentProps) {
   const historyMouseButtons = useHistoryMouseButtons(isSearchOpen);
   const isTrashOpen = useTrashView((state) => state.isOpen);
   const reloadTrash = useTrash((state) => state.load);
+  const tabDropPaths = useTabDropPaths(paneId);
 
   function parentFolderOf(match: SearchMatch): string {
     return match.path.slice(0, match.path.length - match.name.length).replace(/[\\/]$/, "") || "/";
@@ -131,6 +133,7 @@ function PaneContent({ paneId, isActive, session }: PaneContentProps) {
       <TabBar
         paneId={paneId}
         isActivePane={isActive}
+        dropPaths={tabDropPaths}
         renderTitle={(tab) => <TabTitle sessionId={tab.sessionId} />}
       />
       <header className={styles.toolbar}>

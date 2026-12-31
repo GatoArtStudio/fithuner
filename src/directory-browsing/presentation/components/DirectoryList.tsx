@@ -10,6 +10,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useDragSource } from "../../../shared/drag-and-drop/useDragSource";
 import { Icon } from "../../../shared/icons/Icon";
+import { pageStep, shouldFollowCursor, targetIndexForKey } from "../../../shared/selection";
 import type { FileEntry } from "../../domain/entities/file-entry";
 import { fileExtension, type SortKey } from "../../domain/services/sort-entries";
 import { useDirectoryBrowsing } from "../context/DirectoryBrowsingContext";
@@ -56,15 +57,20 @@ export function DirectoryList({
   const error = useDirectoryBrowsing((state) => state.error);
   const sort = useDirectoryBrowsing((state) => state.sort);
   const selectedPaths = useDirectoryBrowsing((state) => state.selectedPaths);
+  const isCursorFollowed = useDirectoryBrowsing((state) =>
+    shouldFollowCursor({ selected: state.selectedPaths, anchor: state.selectionAnchor }),
+  );
   const toggleSort = useDirectoryBrowsing((state) => state.toggleSort);
   const selectOnly = useDirectoryBrowsing((state) => state.selectOnly);
   const toggleSelection = useDirectoryBrowsing((state) => state.toggleSelection);
+  const extendSelectionTo = useDirectoryBrowsing((state) => state.extendSelectionTo);
   const clearSelection = useDirectoryBrowsing((state) => state.clearSelection);
 
   const beginDrag = useDragSource();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const visibleEntries = useVisibleEntries();
+  const visiblePaths = useMemo(() => visibleEntries.map((entry) => entry.path), [visibleEntries]);
   const selectedPathSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
 
   // TanStack Virtual returns unmemoizable functions; the compiler skipping this component is expected
@@ -79,10 +85,10 @@ export function DirectoryList({
   const lastSelectedPath = selectedPaths[selectedPaths.length - 1];
 
   useEffect(() => {
-    if (!lastSelectedPath) return;
+    if (!lastSelectedPath || !isCursorFollowed) return;
     const index = visibleEntries.findIndex((entry) => entry.path === lastSelectedPath);
     if (index !== -1) virtualizer.scrollToIndex(index);
-  }, [lastSelectedPath, visibleEntries, virtualizer]);
+  }, [lastSelectedPath, isCursorFollowed, visibleEntries, virtualizer]);
 
   function handleRowPointerDown(event: PointerEvent, entry: FileEntry) {
     const isPartOfSelection = selectedPathSet.has(entry.path);
@@ -90,7 +96,15 @@ export function DirectoryList({
       paths: isPartOfSelection ? selectedPaths : [entry.path],
       label: entry.name,
     });
-    if (!isPartOfSelection && !event.ctrlKey && !event.metaKey) selectOnly(entry.path);
+    // Shift is left for the click, which extends the range from the anchor; selecting here would move the anchor first.
+    if (!isPartOfSelection && !event.ctrlKey && !event.metaKey && !event.shiftKey) selectOnly(entry.path);
+  }
+
+  function handleRowMouseDown(event: MouseEvent) {
+    if (!event.shiftKey || event.target instanceof HTMLInputElement) return;
+    // Stops the browser from selecting the text between the anchor and the clicked row.
+    event.preventDefault();
+    scrollContainerRef.current?.focus({ preventScroll: true });
   }
 
   function handleRowContextMenu(event: MouseEvent, entry: FileEntry) {
@@ -107,14 +121,15 @@ export function DirectoryList({
   }
 
   function handleRowClick(event: MouseEvent, entry: FileEntry) {
-    if (event.ctrlKey || event.metaKey) toggleSelection(entry.path);
+    if (event.shiftKey) extendSelectionTo(entry.path, visiblePaths, event.ctrlKey || event.metaKey);
+    else if (event.ctrlKey || event.metaKey) toggleSelection(entry.path);
     else selectOnly(entry.path);
   }
 
-  function moveSelectionTo(index: number) {
-    const target = visibleEntries[Math.max(0, Math.min(index, visibleEntries.length - 1))];
-    if (!target) return;
-    selectOnly(target.path);
+  /** Shift keeps the anchor and selects the range to the new cursor; without Shift the cursor is the only selection. */
+  function moveCursorTo(path: string, event: KeyboardEvent) {
+    if (event.shiftKey) extendSelectionTo(path, visiblePaths, event.ctrlKey || event.metaKey);
+    else selectOnly(path);
   }
 
   function openContextMenuFromKeyboard(entry: FileEntry | null) {
@@ -125,20 +140,19 @@ export function DirectoryList({
   function handleKeyDown(event: KeyboardEvent) {
     const lastSelectedPath = selectedPaths[selectedPaths.length - 1];
     const currentIndex = visibleEntries.findIndex((entry) => entry.path === lastSelectedPath);
+    const targetIndex = targetIndexForKey(
+      event.key,
+      currentIndex,
+      visibleEntries.length,
+      pageStep(scrollContainerRef.current?.clientHeight ?? 0, ROW_HEIGHT),
+    );
+    if (targetIndex !== null) {
+      moveCursorTo(visibleEntries[targetIndex].path, event);
+      event.preventDefault();
+      return;
+    }
 
     switch (event.key) {
-      case "ArrowDown":
-        moveSelectionTo(currentIndex + 1);
-        break;
-      case "ArrowUp":
-        moveSelectionTo(currentIndex === -1 ? 0 : currentIndex - 1);
-        break;
-      case "Home":
-        moveSelectionTo(0);
-        break;
-      case "End":
-        moveSelectionTo(visibleEntries.length - 1);
-        break;
       case "Enter":
         if (currentIndex !== -1) onOpenEntry(visibleEntries[currentIndex]);
         break;
@@ -221,6 +235,7 @@ export function DirectoryList({
                 data-drop-path={entry.kind === "directory" ? entry.path : undefined}
                 style={{ height: ROW_HEIGHT, transform: `translateY(${virtualRow.start}px)` }}
                 onPointerDown={(event) => handleRowPointerDown(event, entry)}
+                onMouseDown={handleRowMouseDown}
                 onClick={(event) => handleRowClick(event, entry)}
                 onContextMenu={(event) => handleRowContextMenu(event, entry)}
                 onDoubleClick={() => onOpenEntry(entry)}

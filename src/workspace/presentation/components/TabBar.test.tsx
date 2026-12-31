@@ -88,6 +88,42 @@ describe("TabBar", () => {
   });
 });
 
+describe("TabBar drop targets", () => {
+  it("marks a tab with a folder as a drop target and a tab without one as blocked", () => {
+    const store = createWorkspaceStore({
+      createSession: () => ({ id: "s" }),
+      disposeSession: () => {},
+      currentPathOf: () => "/home",
+    });
+    const paneId = store.getState().workspace.panes[0].id;
+    act(() => store.getState().newTab());
+    const [firstTab, secondTab] = store.getState().workspace.panes[0].tabs;
+    const barWith = (dropPaths: Record<string, string | null>) => (
+      <WorkspaceProvider store={store}>
+        <TabBar paneId={paneId} renderTitle={(tab) => tab.sessionId} dropPaths={dropPaths} />
+      </WorkspaceProvider>
+    );
+    const view = render(barWith({ [firstTab.id]: "/docs", [secondTab.id]: null }));
+
+    const [first, second] = screen.getAllByRole("tab");
+    expect(first.getAttribute("data-drop-path")).toBe("/docs");
+    expect(first.hasAttribute("data-drop-blocked")).toBe(false);
+    expect(second.hasAttribute("data-drop-path")).toBe(false);
+    expect(second.getAttribute("data-drop-blocked")).toBe("true");
+
+    view.rerender(barWith({ [firstTab.id]: "/docs" }));
+    expect(screen.getAllByRole("tab")[1].hasAttribute("data-drop-blocked")).toBe(false);
+  });
+
+  it("marks no tab as a drop target without drop paths", () => {
+    setup();
+
+    const [tab] = screen.getAllByRole("tab");
+    expect(tab.hasAttribute("data-drop-path")).toBe(false);
+    expect(tab.hasAttribute("data-drop-blocked")).toBe(false);
+  });
+});
+
 describe("TabBar context menu and dragging", () => {
   const menuLabels = () => within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent);
 

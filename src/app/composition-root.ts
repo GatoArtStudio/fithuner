@@ -34,7 +34,7 @@ import {
 import { createPlacesStore, tauriPlacesGateway } from "../navigation";
 import { createDragSessionStore } from "../shared/drag-and-drop/drag-session-store";
 import type { DragModifiers, DropRequest } from "../shared/drag-and-drop/DragAndDropContext";
-import { findDropTargetAt, isDropBlockedAt } from "../shared/drag-and-drop/drop-targets";
+import { findDropTargetAt, findTabIdAt, isDropBlockedAt } from "../shared/drag-and-drop/drop-targets";
 import { createPreviewStore, tauriPreviewGateway } from "../file-preview";
 import { createSettingsStore, tauriSettingsGateway } from "../settings";
 import { createTrashStore, tauriTrashGateway } from "../trash-bin";
@@ -49,6 +49,8 @@ import {
 import { createUndoStore } from "../undo-history";
 import { createToastStore } from "../shared/notifications/toast-store";
 import {
+  activePaneOf,
+  activeTabOf,
   createLocalStorageWorkspaceLayoutGateway,
   createWorkspaceStore,
   selectActiveSession,
@@ -77,6 +79,11 @@ export function composeApplication() {
     gateway: tauriFolderWatchGateway,
   });
   const activeSession = () => selectActiveSession(workspaceStore.getState());
+  /** A drag held over an inactive tab opens it. The active tab is left alone, so no state changes for it. */
+  const openTab = (tabId: string) => {
+    const { workspace, activateTab } = workspaceStore.getState();
+    if (activeTabOf(activePaneOf(workspace)).id !== tabId) activateTab(tabId);
+  };
   const activeDirectory = () => activeSession().directoryBrowsingStore.getState();
   /** Reloads the local folders, and the server folders among `touchedFolders`, which keep their selection. */
   const refreshAfterChange = async (touchedFolders: string[] = []) => {
@@ -173,6 +180,8 @@ export function composeApplication() {
     resolveDropTargetAt: findDropTargetAt,
     currentDirectoryPath: actionTarget.currentDirectoryPath,
     isDropBlockedAt,
+    resolveTabIdAt: findTabIdAt,
+    openTab,
     notify: (message, tone) => toastStore.getState().push(describeMessage(message), tone),
     onTransferFinished: (finished) => {
       const action = undoActionFromTransfer(finished);
@@ -211,6 +220,7 @@ export function composeApplication() {
       void fileTransferStore.getState().startTransfer({ sources: paths, destinationDirectory: targetPath, mode });
     },
     /** Server files cannot be carried to other applications, so a drag of them stays inside Fithuner. */
+    onOpenTab: openTab,
     canLeaveWindow: (paths: string[]) => !paths.some(isRemoteLocation),
     onLeaveWindow: ({ paths, mode }: { paths: string[]; mode: "copy" | "move" }) => {
       if (paths.some(isRemoteLocation)) return;

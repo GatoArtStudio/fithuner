@@ -11,6 +11,7 @@ import type {
 } from "../../domain/entities/transfer";
 import type { FileTransferGateway } from "../ports/file-transfer-gateway";
 import { connectionIdOf, formatRemoteLocation, isRemoteLocation, nameOf, parentFoldersOf } from "../../../shared/locations";
+import { createHoverOpenTimer } from "../../../shared/drag-and-drop/hover-open-timer";
 
 export interface ActiveTransfer {
   id: string;
@@ -60,6 +61,9 @@ export interface FileTransferDependencies {
   resolveDropTargetAt: (x: number, y: number) => string | null;
   currentDirectoryPath: () => string | null;
   isDropBlockedAt?: (x: number, y: number) => boolean;
+  /** The tab under a point, so a drag held over an inactive tab opens it. */
+  resolveTabIdAt?: (x: number, y: number) => string | null;
+  openTab?: (tabId: string) => void;
   notify: (message: string, tone: "info" | "error") => void;
   onTransferFinished?: (finished: FinishedTransfer) => void;
   /** How a location is named to the person. Defaults to its plain name. */
@@ -95,6 +99,8 @@ export function createFileTransferStore({
   resolveDropTargetAt,
   currentDirectoryPath,
   isDropBlockedAt = () => false,
+  resolveTabIdAt = () => null,
+  openTab = () => undefined,
   notify,
   onTransferFinished,
   describeLocation = nameOf,
@@ -103,6 +109,7 @@ export function createFileTransferStore({
 }: FileTransferDependencies): FileTransferStore {
   const pendingTransfers = new Map<string, PendingTransfer>();
   const eventsBeforeRegistration = new Map<string, TransferEvent[]>();
+  let lastExternalDrag: ExternalDragEvent | null = null;
 
   /** Only one server involved can be named for sure. With two, the reload of the tabs finds out which one is down. */
   function handleLostConnection(request: TransferRequest, result: TransferFinished) {
@@ -147,6 +154,13 @@ export function createFileTransferStore({
   }
 
   return createStore<FileTransferState>((set, get) => {
+    const tabOpening = createHoverOpenTimer({
+      open: openTab,
+      reevaluate: () => {
+        if (lastExternalDrag !== null) get().handleExternalDrag(lastExternalDrag);
+      },
+    });
+
     function updateTransfer(transferId: string, update: (transfer: ActiveTransfer) => ActiveTransfer) {
       set(({ transfers }) => ({
         transfers: transfers.map((transfer) => (transfer.id === transferId ? update(transfer) : transfer)),
@@ -233,15 +247,21 @@ export function createFileTransferStore({
 
       handleExternalDrag: (event) => {
         if (event.type === "leave") {
+          lastExternalDrag = null;
+          tabOpening.cancel();
           set({ externalDropTarget: null, externalDropLabel: null });
           return;
         }
         const { x, y } = event.position;
         const target = isDropBlockedAt(x, y) ? null : (resolveDropTargetAt(x, y) ?? currentDirectoryPath());
         if (event.type !== "drop") {
+          lastExternalDrag = event;
+          tabOpening.hover(target === null ? null : resolveTabIdAt(x, y));
           set({ externalDropTarget: target, externalDropLabel: target === null ? null : describeLocation(target) });
           return;
         }
+        lastExternalDrag = null;
+        tabOpening.cancel();
         set({ externalDropTarget: null, externalDropLabel: null });
         if (target !== null && event.paths.length > 0) {
           void get().startTransfer({ sources: event.paths, destinationDirectory: target, mode: "copy" });
