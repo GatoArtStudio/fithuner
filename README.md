@@ -9,7 +9,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 - Browse servers over SFTP from the sidebar, with passwords kept in the system keychain, and create, rename, copy, move and delete files there
 - Open, create, rename and trash files and folders, with a context menu and inline rename
 - Copy, cut, paste and move with progress, cancellation and conflict resolution (replace, skip, keep both)
-- Drag and drop between folders, the sidebar and breadcrumbs, and drop files from other apps to copy them
+- Drag and drop between folders, tabs, the sidebar and breadcrumbs, and drop files from other apps to copy them
 - System clipboard integration for files
 - Undo and redo (`Ctrl+Z`, `Ctrl+Shift+Z`) for rename, create, move, copy and move to trash
 - Folders refresh on their own when other programs change them, and your tabs come back after a restart
@@ -49,7 +49,12 @@ pnpm tauri dev
 | `Alt+↑` | Go to parent folder |
 | Mouse back / forward buttons | Back / forward in the pane under the pointer |
 | `F5` | Refresh |
-| `↑` `↓` `Home` `End` | Move selection |
+| `↑` `↓` `Home` `End` `PageUp` `PageDown` | Move selection (hold `Shift` to select a range) |
+| `Shift` + click | Select everything from the last picked item to this one |
+| `Ctrl` + click | Add an item to the selection or take it out |
+| `Ctrl+Shift` + click | Add a range to the selection |
+| `Ctrl+A` / `Ctrl+Shift+A` | Select all / invert the selection |
+| `Ctrl+H` | Show or hide hidden files in this tab |
 | `Enter` | Open selected folder |
 | `Esc` | Clear selection |
 | `F2` | Rename selected entry |
@@ -74,6 +79,7 @@ pnpm tauri dev
 | `Alt+P` | Show or hide the preview panel |
 | Drag | Move to the folder under the pointer |
 | `Ctrl` + drag | Copy instead of move |
+| Hold a drag over a tab | Open that tab, to drop inside one of its folders |
 | Drag out of the window | Drag the files to another application (copy by default, `Shift` offers move) |
 | `Esc` while dragging | Cancel the drag |
 
@@ -84,7 +90,8 @@ pnpm tauri dev
 - Dragging files out of Fithuner into other apps uses the operating system drag, see "Drag and drop". It has been tried on Linux (Wayland) only; Windows and macOS are untested.
 
 ## Drag and drop
-- Inside Fithuner, drag files onto a folder, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
+- Inside Fithuner, drag files onto a folder, a tab, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
+- Drop on a tab to use the folder it shows, or hold the files over it for a moment to open it and drop in one of its folders.
 - Keep dragging past the edge of the window to hand the files to the system: you can drop them on a browser, a chat, an editor or another file manager. By default the other application receives a copy, and holding `Shift` offers a move.
 - Files dropped into Fithuner from other applications are copied into the folder under the pointer, or into the current folder.
 - Dropping into another application is up to that application, so the result depends on it. If dragging out does not start, a message says so.
@@ -95,7 +102,7 @@ pnpm tauri dev
 
 ## Trash
 - "Trash" in the sidebar shows the system trash in the active pane, with the last deleted items first. Going to any folder closes it.
-- Select items (`Ctrl` + click for several, `Ctrl+A` for all) and choose "Restore" or "Delete permanently". "Empty trash" deletes everything on the list. Deleting for good always asks first and cannot be undone.
+- Select items (`Shift` or `Ctrl` + click for several, `Ctrl+A` for all) and choose "Restore" or "Delete permanently". "Empty trash" deletes everything on the list. Deleting for good always asks first and cannot be undone.
 - Restoring never overwrites: if an item with that name already exists in the original folder, you get a message and the item stays in the trash.
 - On macOS, "Trash" opens the trash in Finder.
 
