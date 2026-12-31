@@ -30,6 +30,9 @@ describe("useApplyTheme", () => {
     await act(() => store.getState().update({ appearance: { theme: "dark" } }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 
+    await act(() => store.getState().update({ appearance: { theme: "catppuccinMocha" } }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("catppuccinMocha");
+
     await act(() => store.getState().update({ appearance: { theme: "system" } }));
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   });

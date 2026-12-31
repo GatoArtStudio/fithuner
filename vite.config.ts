@@ -10,7 +10,7 @@ export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
-    css: { modules: { classNameStrategy: "non-scoped" } },
+    css: { include: [/shared\/styles\/(tokens|themes)\.css/], modules: { classNameStrategy: "non-scoped" } },
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
