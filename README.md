@@ -95,6 +95,7 @@ pnpm tauri dev
 - Inside Fithuner, drag files onto a folder, a tab, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
 - Drop on a tab to use the folder it shows, or hold the files over it for a moment to open it and drop in one of its folders.
 - Keep dragging past the edge of the window to hand the files to the system: you can drop them on a browser, a chat, an editor or another file manager. By default the other application receives a copy, and holding `Shift` offers a move.
+- On Linux, touching the edge of the window is enough, so a dock or panel drawn over Fithuner opens to receive the files.
 - Files dropped into Fithuner from other applications are copied into the folder under the pointer, or into the current folder.
 - Dropping into another application is up to that application, so the result depends on it. If dragging out does not start, a message says so.
 
