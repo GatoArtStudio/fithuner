@@ -97,8 +97,8 @@ fn hex_value(byte: u8) -> Option<u8> {
 
 #[cfg(windows)]
 fn uri_path_to_path(decoded: &str) -> PathBuf {
-    let without_leading_slash = decoded.strip_prefix('/').unwrap_or(decoded);
-    without_leading_slash.split('/').collect()
+    // Joining `C:` and `Users` would give `C:Users`, which is relative to the drive, so the text stays whole.
+    PathBuf::from(decoded.strip_prefix('/').unwrap_or(decoded))
 }
 
 #[cfg(not(windows))]
