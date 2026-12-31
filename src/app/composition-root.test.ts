@@ -67,7 +67,7 @@ describe("composeApplication with several sessions", () => {
     const application = composeApplication();
     await vi.waitFor(() => expect(listingCalls()).toHaveLength(1));
 
-    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "move" });
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], label: "a.txt", mode: "move" });
 
     expect(invoke).toHaveBeenCalledWith("start_native_drag", { paths: ["/home/ana/a.txt"], mode: "move" });
   });
@@ -79,7 +79,7 @@ describe("composeApplication with several sessions", () => {
     });
     const application = composeApplication();
 
-    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "copy" });
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], label: "a.txt", mode: "copy" });
 
     await vi.waitFor(() =>
       expect(application.toastStore.getState().toasts.map((toast) => toast.message)).toContain("No window"),

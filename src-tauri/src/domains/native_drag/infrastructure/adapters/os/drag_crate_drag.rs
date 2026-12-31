@@ -2,7 +2,9 @@ use drag::{CursorPosition, DragItem, DragMode, DragResult, Image, Options};
 use tauri::WebviewWindow;
 
 use super::DRAG_ICON;
-use crate::domains::native_drag::application::NativeDragFinishedCallback;
+use crate::domains::native_drag::application::{
+    NativeDragFinishedCallback, NativeDragKeysCallback,
+};
 use crate::domains::native_drag::domain::{NativeDragMode, NativeDragOutcome, NativeDragRequest};
 
 fn outcome_of(result: DragResult) -> NativeDragOutcome {
@@ -23,6 +25,7 @@ pub fn begin_drag(
     window: &WebviewWindow,
     request: NativeDragRequest,
     on_finished: NativeDragFinishedCallback,
+    _on_keys_changed: NativeDragKeysCallback,
 ) -> Result<(), String> {
     drag::start_drag(
         window,

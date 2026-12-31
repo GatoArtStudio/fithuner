@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::gdk::{self, DragAction};
 use gtk::gdk_pixbuf::{Pixbuf, PixbufLoader};
@@ -9,13 +10,19 @@ use gtk::prelude::*;
 use tauri::WebviewWindow;
 
 use super::DRAG_ICON;
-use crate::domains::native_drag::application::NativeDragFinishedCallback;
-use crate::domains::native_drag::domain::{NativeDragMode, NativeDragOutcome, NativeDragRequest};
+use crate::domains::native_drag::application::{
+    NativeDragFinishedCallback, NativeDragKeysCallback,
+};
+use crate::domains::native_drag::domain::{
+    NativeDragKeys, NativeDragMode, NativeDragOutcome, NativeDragRequest,
+};
 
 const PRIMARY_BUTTON: i32 = 1;
 const URI_TARGET_INFO: u32 = 0;
 /// Tells GTK to start the drag at the current pointer position.
 const CURRENT_POSITION: i32 = -1;
+/// GTK keeps the keyboard during a drag and has no signal for the keys, so they are read this often.
+const KEYS_INTERVAL: Duration = Duration::from_millis(50);
 
 fn action_of(mode: NativeDragMode) -> DragAction {
     match mode {
@@ -39,12 +46,38 @@ fn drag_icon() -> Option<Pixbuf> {
     loader.pixbuf()
 }
 
+fn held_keys(display: &gdk::Display) -> Option<NativeDragKeys> {
+    let state = gdk::Keymap::for_display(display)?.modifier_state();
+    Some(NativeDragKeys {
+        copy_key: state & gdk::ModifierType::CONTROL_MASK.bits() != 0,
+        move_key: state & gdk::ModifierType::SHIFT_MASK.bits() != 0,
+    })
+}
+
+/// Reports the keys now and every time they change, until the returned source is removed.
+fn watch_keys(display: gdk::Display, on_keys_changed: NativeDragKeysCallback) -> glib::SourceId {
+    let last = Cell::new(None);
+    let report = move || {
+        let keys = held_keys(&display);
+        if let Some(keys) = keys.filter(|_| keys != last.get()) {
+            on_keys_changed(keys);
+        }
+        last.set(keys);
+    };
+    report();
+    glib::timeout_add_local(KEYS_INTERVAL, move || {
+        report();
+        glib::ControlFlow::Continue
+    })
+}
+
 /// The `drag` crate is not used here because the versions that work with GTK 0.18 drop their data
 /// handler on `drop-performed`, before the receiving application has asked for the files.
 pub fn begin_drag(
     window: &WebviewWindow,
     request: NativeDragRequest,
     on_finished: NativeDragFinishedCallback,
+    on_keys_changed: NativeDragKeysCallback,
 ) -> Result<(), String> {
     let window = window.gtk_window().map_err(|error| error.to_string())?;
     let uris = file_uris(&request.paths).map_err(|error| error.to_string())?;
@@ -59,10 +92,15 @@ pub fn begin_drag(
         let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
         data.set_uris(&uris);
     });
+    let keys_watch: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
     let end_handler = window.connect_drag_end({
         let handlers = handlers.clone();
         let outcome = outcome.clone();
+        let keys_watch = keys_watch.clone();
         move |window, _| {
+            if let Some(watch) = keys_watch.take() {
+                watch.remove();
+            }
             for handler in handlers.take() {
                 window.disconnect(handler);
             }
@@ -85,6 +123,7 @@ pub fn begin_drag(
         return Err("the system did not accept the drag".into());
     };
 
+    keys_watch.set(Some(watch_keys(window.display(), on_keys_changed)));
     context.connect_drop_performed(move |_, _| outcome.set(NativeDragOutcome::Dropped));
     if let Some(icon) = drag_icon() {
         context.drag_set_icon_pixbuf(&icon, 0, 0);
