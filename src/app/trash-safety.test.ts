@@ -36,6 +36,7 @@ function folderCommandCalls() {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, args?: { path?: string; parentPath?: string }) => {
+    if (command === "take_open_requests") return [];
     if (command === "list_directory") {
       return {
         path: args?.path ?? FOLDER,

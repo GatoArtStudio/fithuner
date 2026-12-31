@@ -1,6 +1,7 @@
 import { selectTabLocation, tauriDirectoryGateway } from "../directory-browsing";
 import { undoActionFromOperation, undoActionFromTransfer } from "./undo-actions";
 import { bindFolderWatching } from "./bind-folder-watching";
+import { bindOpenRequests } from "./bind-open-requests";
 import { startWorkspacePersistence } from "./bind-workspace-persistence";
 import { buildPaletteItems } from "./palette-sources";
 import { createBrowsingSessionFactory, type BrowsingSession } from "./browsing-session";
@@ -27,6 +28,7 @@ import { createUpdatesStore, tauriUpdatesGateway } from "../app-updates";
 import { createCommandPaletteStore } from "../command-palette";
 import { tauriSearchGateway } from "../folder-search";
 import { tauriFolderWatchGateway } from "../folder-watching";
+import { tauriOpenRequestsGateway } from "../open-requests";
 import { tauriNativeDragGateway } from "../native-drag";
 import { createFileClipboardStore, tauriFileClipboardGateway } from "../file-clipboard";
 import { createFileOperationsStore, tauriFileOperationsGateway, withoutServerTrash } from "../file-operations";
@@ -99,6 +101,12 @@ export function composeApplication() {
     workspaceStore,
     settingsStore,
     gateway: tauriFolderWatchGateway,
+  });
+  const openRequests = bindOpenRequests({
+    workspaceStore,
+    settingsStore,
+    gateway: tauriOpenRequestsGateway,
+    notifyError: (message) => toastStore.getState().push(message, "error"),
   });
   const activeSession = () => selectActiveSession(workspaceStore.getState());
   const openSearchStores = () => Object.values(workspaceStore.getState().sessions).map((session) => session.searchStore);
@@ -285,6 +293,7 @@ export function composeApplication() {
       tauriFileTransferGateway.subscribeToExternalDrags(fileTransferStore.getState().handleExternalDrag),
       tauriUpdatesGateway.subscribeToDownload(updatesStore.getState().handleDownloadEvent),
       tauriFolderWatchGateway.subscribe(folderWatching.handleFolderChanged),
+      tauriOpenRequestsGateway.subscribe(() => void openRequests.takeWaiting()),
       tauriNativeDragGateway.subscribeToFinished(() => void refreshAfterChange()),
       tauriSearchGateway.subscribe((event) => {
         for (const session of Object.values(workspaceStore.getState().sessions)) {
@@ -369,6 +378,7 @@ export function composeApplication() {
     fileClipboardStore,
     dragAndDrop,
     connectBackendEvents,
+    takeOpenRequests: openRequests.start,
     startWorkspacePersistence: () =>
       startWorkspacePersistence({
         workspaceStore,

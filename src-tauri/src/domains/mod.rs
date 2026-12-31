@@ -7,6 +7,7 @@ pub mod file_transfer;
 pub mod folder_search;
 pub mod folder_watching;
 pub mod native_drag;
+pub mod open_requests;
 pub mod places;
 pub mod remote_connections;
 pub mod settings;

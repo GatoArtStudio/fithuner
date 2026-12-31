@@ -40,6 +40,7 @@ function folderCommandCalls() {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (command: string) => {
+    if (command === "take_open_requests") return [];
     if (command === "load_settings") {
       return {
         appearance: { theme: "system" },

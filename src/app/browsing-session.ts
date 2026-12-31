@@ -1,4 +1,9 @@
-import { createDirectoryBrowsingStore, type DirectoryBrowsingStore, type DirectoryGateway } from "../directory-browsing";
+import {
+  createDirectoryBrowsingStore,
+  type DirectoryBrowsingStore,
+  type DirectoryError,
+  type DirectoryGateway,
+} from "../directory-browsing";
 import { createSearchStore, type SearchGateway, type SearchStore } from "../folder-search";
 import { createNavigationStore, type NavigationStore } from "../navigation";
 import { isRemoteLocation } from "../shared/locations";
@@ -14,6 +19,8 @@ export interface BrowsingSession {
   navigationStore: NavigationStore;
   searchStore: SearchStore;
   trashViewStore: TrashViewStore;
+  /** Ends when the start folder has loaded, with the error if it could not open. */
+  started: Promise<DirectoryError | null>;
   dispose: () => void;
 }
 
@@ -50,13 +57,14 @@ export function createBrowsingSessionFactory({
 
     const stopBindingSearch = bindSearch({ searchStore, directoryBrowsingStore });
     const stopBindingSettings = bindSettings({ settingsStore, directoryBrowsingStore });
-    void navigationStore
+    const started = navigationStore
       .getState()
       .navigateTo(startPath)
       .then(() => {
-        const { listing, disconnectedPath } = directoryBrowsingStore.getState();
+        const { listing, disconnectedPath, error } = directoryBrowsingStore.getState();
         const hasNothingOpen = listing === null && disconnectedPath === null;
         if (startPath !== undefined && hasNothingOpen) void navigationStore.getState().navigateTo(undefined);
+        return error;
       });
 
     return {
@@ -66,6 +74,7 @@ export function createBrowsingSessionFactory({
       navigationStore,
       searchStore,
       trashViewStore,
+      started,
       dispose: () => {
         stopBindingSearch();
         stopBindingSettings();
