@@ -163,11 +163,17 @@ fn last_change_in(
     Ok(latest)
 }
 
+#[cfg(unix)]
 fn private_directory_builder() -> fs::DirBuilder {
     let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
     builder.mode(PRIVATE_FOLDER_MODE);
     builder
+}
+
+/// Windows has no mode: the folder takes the permissions of the user cache it is in.
+#[cfg(not(unix))]
+fn private_directory_builder() -> fs::DirBuilder {
+    fs::DirBuilder::new()
 }
 
 fn read_header(path: &Path) -> Result<Vec<u8>, FileOperationError> {

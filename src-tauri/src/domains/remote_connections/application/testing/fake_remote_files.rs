@@ -149,6 +149,7 @@ impl FakeRemoteFiles {
         self.lock().nodes.keys().cloned().collect()
     }
 
+    #[cfg(unix)]
     pub fn permissions(&self, path: &str) -> Option<u32> {
         match self.lock().nodes.get(path) {
             Some(FakeNode::File { permissions, .. }) => *permissions,
