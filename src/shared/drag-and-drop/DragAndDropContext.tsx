@@ -18,6 +18,7 @@ export interface DropRequest {
 
 export interface LeaveWindowRequest {
   paths: string[];
+  label: string;
   mode: DragMode;
 }
 
@@ -31,6 +32,11 @@ export interface DragAndDropConfig {
   onDrop: (request: DropRequest) => void;
   /** False when these paths must stay inside Fithuner: a drag past the window edge then starts nothing and cancels nothing. */
   canLeaveWindow?: (paths: string[]) => boolean;
+  /**
+   * Hands the drag to the system already at the window edge. Docks drawn over the window need it: the pointer never
+   * leaves the window under them.
+   */
+  leavesAtWindowEdge?: boolean;
   /** Called once when a drag leaves the window, so the system can carry it to other applications. */
   onLeaveWindow?: (request: LeaveWindowRequest) => void;
   /** Opens a tab that a drag has been held over for a while. */

@@ -13,7 +13,7 @@ function pointer(type: string, clientX: number, clientY: number, init: MouseEven
 const copyWhenCtrl = (_paths: string[], _target: string, modifiers: DragModifiers) =>
   modifiers.copyKey ? ("copy" as const) : ("move" as const);
 
-function setup(canDrop = () => true, withLeaveHandler = false, canLeaveWindow = () => true, modeFor = copyWhenCtrl) {
+function setup(canDrop = () => true, withLeaveHandler = false, canLeaveWindow = () => true, modeFor = copyWhenCtrl, leavesAtWindowEdge = false) {
   const store = createDragSessionStore();
   const onDrop = vi.fn();
   const onLeaveWindow = vi.fn();
@@ -24,6 +24,7 @@ function setup(canDrop = () => true, withLeaveHandler = false, canLeaveWindow = 
       modeFor={modeFor}
       describeLocation={(location) => location}
       canLeaveWindow={canLeaveWindow}
+      leavesAtWindowEdge={leavesAtWindowEdge}
       onDrop={onDrop}
       onLeaveWindow={withLeaveHandler ? onLeaveWindow : undefined}
     >
@@ -187,9 +188,44 @@ describe("useDragSource", () => {
       });
 
       expect(onLeaveWindow).toHaveBeenCalledTimes(1);
-      expect(onLeaveWindow).toHaveBeenCalledWith({ paths: ["/a.txt"], mode: "copy" });
+      expect(onLeaveWindow).toHaveBeenCalledWith({ ...payload, mode: "copy" });
       expect(store.getState().session).toBeNull();
       expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it("hands over at the edge of the window, where a dock can be drawn over it", () => {
+      const { onLeaveWindow, beginDrag } = setup(() => true, true, () => true, copyWhenCtrl, true);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", 40, window.innerHeight - 1);
+      });
+
+      expect(onLeaveWindow).toHaveBeenCalledWith({ ...payload, mode: "copy" });
+    });
+
+    it("stays inside at the edge when that is off, or while the drag has not moved away from the edge it started at", () => {
+      const off = setup(() => true, true);
+      act(() => {
+        off.beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", 40, window.innerHeight - 1);
+        pointer("pointerup", 40, window.innerHeight - 1);
+      });
+      expect(off.onLeaveWindow).not.toHaveBeenCalled();
+
+      const started = setup(() => true, true, () => true, copyWhenCtrl, true);
+      act(() => {
+        started.beginDrag(start, payload);
+        pointer("pointermove", 0, 40);
+      });
+      expect(started.onLeaveWindow).not.toHaveBeenCalled();
+      act(() => {
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", 0, 40);
+      });
+      expect(started.onLeaveWindow).toHaveBeenCalledTimes(1);
     });
 
     it("starts no system drag for paths that must stay in Fithuner, and cancels nothing", () => {
@@ -239,7 +275,7 @@ describe("useDragSource", () => {
         pointer("pointermove", -5, 40, { shiftKey: true });
       });
 
-      expect(onLeaveWindow).toHaveBeenCalledWith({ paths: ["/a.txt"], mode: "move" });
+      expect(onLeaveWindow).toHaveBeenCalledWith({ ...payload, mode: "move" });
     });
 
     it("also hands over when the document reports that the pointer left", () => {

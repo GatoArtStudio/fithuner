@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use crate::domains::native_drag::application::ports::{
-    EntryCheckerPort, NativeDragFinishedCallback, NativeDragPort, StartNativeDragUseCase,
+    EntryCheckerPort, NativeDragFinishedCallback, NativeDragKeysCallback, NativeDragPort,
+    StartNativeDragUseCase,
 };
 use crate::domains::native_drag::domain::{
     DragRequestValidator, NativeDragError, NativeDragRequest,
@@ -23,6 +24,7 @@ impl StartNativeDragUseCase for StartNativeDrag {
         &self,
         request: NativeDragRequest,
         on_finished: NativeDragFinishedCallback,
+        on_keys_changed: NativeDragKeysCallback,
     ) -> Result<(), NativeDragError> {
         let paths = DragRequestValidator::validate(request.paths)?;
         let existing: Vec<_> = paths
@@ -39,6 +41,7 @@ impl StartNativeDragUseCase for StartNativeDrag {
                 mode: request.mode,
             },
             on_finished,
+            on_keys_changed,
         )
     }
 }
@@ -72,6 +75,7 @@ mod tests {
             &self,
             request: NativeDragRequest,
             on_finished: NativeDragFinishedCallback,
+            _on_keys_changed: NativeDragKeysCallback,
         ) -> Result<(), NativeDragError> {
             if let Some(error) = self.failure.lock().unwrap().clone() {
                 return Err(error);
@@ -104,7 +108,11 @@ mod tests {
         let (use_case, drag) = setup(&["a", "b"]);
 
         use_case
-            .execute(request(&["a", "b"], NativeDragMode::Move), Box::new(|_| {}))
+            .execute(
+                request(&["a", "b"], NativeDragMode::Move),
+                Box::new(|_| {}),
+                Box::new(|_| {}),
+            )
             .unwrap();
 
         assert_eq!(
@@ -121,6 +129,7 @@ mod tests {
             .execute(
                 request(&["a", "gone"], NativeDragMode::Copy),
                 Box::new(|_| {}),
+                Box::new(|_| {}),
             )
             .unwrap();
 
@@ -131,7 +140,11 @@ mod tests {
     fn fails_when_nothing_exists_anymore() {
         let (use_case, drag) = setup(&[]);
 
-        let result = use_case.execute(request(&["gone"], NativeDragMode::Copy), Box::new(|_| {}));
+        let result = use_case.execute(
+            request(&["gone"], NativeDragMode::Copy),
+            Box::new(|_| {}),
+            Box::new(|_| {}),
+        );
 
         assert_eq!(result, Err(NativeDragError::MissingEntries));
         assert!(drag.started.lock().unwrap().is_empty());
@@ -141,12 +154,17 @@ mod tests {
     fn rejects_invalid_requests_before_touching_the_system() {
         let (use_case, drag) = setup(&["a"]);
 
-        let empty = use_case.execute(request(&[], NativeDragMode::Copy), Box::new(|_| {}));
+        let empty = use_case.execute(
+            request(&[], NativeDragMode::Copy),
+            Box::new(|_| {}),
+            Box::new(|_| {}),
+        );
         let relative = use_case.execute(
             NativeDragRequest {
                 paths: vec![PathBuf::from("a.txt")],
                 mode: NativeDragMode::Copy,
             },
+            Box::new(|_| {}),
             Box::new(|_| {}),
         );
 
@@ -160,7 +178,11 @@ mod tests {
         let (use_case, drag) = setup(&["a"]);
         *drag.failure.lock().unwrap() = Some(NativeDragError::Unavailable("no window".into()));
 
-        let result = use_case.execute(request(&["a"], NativeDragMode::Copy), Box::new(|_| {}));
+        let result = use_case.execute(
+            request(&["a"], NativeDragMode::Copy),
+            Box::new(|_| {}),
+            Box::new(|_| {}),
+        );
 
         assert_eq!(
             result,
@@ -178,6 +200,7 @@ mod tests {
             .execute(
                 request(&["a"], NativeDragMode::Copy),
                 Box::new(move |outcome| recorded.lock().unwrap().push(outcome)),
+                Box::new(|_| {}),
             )
             .unwrap();
         (drag.callback.lock().unwrap().as_ref().unwrap())(NativeDragOutcome::Dropped);
