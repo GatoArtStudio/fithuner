@@ -3,6 +3,7 @@ import type { BatchOutcome } from "../../domain/entities/file-operation";
 import type { FileOperationsGateway } from "../ports/file-operations-gateway";
 import { withoutServerTrash } from "../without-server-trash";
 import { createFileOperationsStore } from "./file-operations-store";
+import type { FileOperationEvent } from "../../domain/entities/file-operation";
 
 const SERVER_FILE = "remote://abc/var/www/index.html";
 const LOCAL_FILE = "/home/ana/notes.txt";
@@ -11,16 +12,18 @@ const OK: BatchOutcome = { succeeded: [], failed: [] };
 function setup({
   selected,
   shouldConfirmTrash = false,
+  onCompleted,
 }: {
   selected: string[];
   shouldConfirmTrash?: boolean;
+  onCompleted?: (event: FileOperationEvent) => void;
 }) {
   const gateway: FileOperationsGateway = {
     openEntry: vi.fn(async () => undefined),
     createEntry: vi.fn(async () => "/home/ana/New folder"),
     renameEntry: vi.fn(async (_path: string, name: string) => `/home/ana/${name}`),
     trashEntries: vi.fn(async (paths: string[]) => ({ succeeded: paths, failed: [] })),
-    deleteEntriesPermanently: vi.fn(async () => OK),
+    deleteEntriesPermanently: vi.fn(async (paths: string[]) => ({ succeeded: paths, failed: [] })),
     moveEntries: vi.fn(async () => OK),
     restoreEntries: vi.fn(async () => OK),
     prepareOpeningFolder: vi.fn(async () => "/tmp/fithuner-open/one"),
@@ -32,12 +35,14 @@ function setup({
     directory: {
       currentDirectoryPath: () => "remote://abc/var/www",
       selectedPaths: () => selected,
+      cursorPath: () => selected[selected.length - 1] ?? null,
       refresh,
       selectEntry: vi.fn(),
     },
     notifyError: vi.fn(),
     openServerFile: vi.fn(async () => undefined),
     shouldConfirmTrash: () => shouldConfirmTrash,
+    onCompleted,
     connectionNameOf: (connectionId) => (connectionId === "abc" ? "Production" : "Unknown"),
   });
   return { store, gateway, refresh };
@@ -117,5 +122,25 @@ describe("changes on a server", () => {
     await store.getState().commitRename("renamed.html");
 
     expect(refresh).toHaveBeenCalledWith(["remote://abc/var/www"]);
+  });
+});
+
+describe("renaming and permanent deletion", () => {
+  it("renames the cursor when no path is given", async () => {
+    const { store } = setup({ selected: [SERVER_FILE, `${SERVER_FILE}2`] });
+
+    store.getState().startRename();
+
+    expect(store.getState().renamingPath).toBe(`${SERVER_FILE}2`);
+  });
+
+  it("reports a permanent deletion as a deleted event", async () => {
+    const onCompleted = vi.fn();
+    const { store } = setup({ selected: [SERVER_FILE], onCompleted });
+
+    store.getState().requestPermanentDelete();
+    await store.getState().confirmDeletion();
+
+    expect(onCompleted).toHaveBeenCalledWith({ type: "deleted", paths: [SERVER_FILE] });
   });
 });

@@ -32,7 +32,9 @@ export interface EntryMove {
 export type FileOperationEvent =
   | { type: "renamed"; from: string; to: string }
   | { type: "created"; path: string }
-  | { type: "trashed"; paths: string[] };
+  | { type: "trashed"; paths: string[] }
+  /** Permanent deletion. It is never undoable. */
+  | { type: "deleted"; paths: string[] };
 
 export interface EntryReference {
   path: string;

@@ -48,7 +48,7 @@ describe("search store", () => {
     expect(store.getState().status).toEqual({ type: "searching" });
   });
 
-  it("collects streamed matches and selects the first one", async () => {
+  it("collects streamed matches and selects nothing", async () => {
     const { store } = setup();
     await typeAndSettle(store, "rep");
 
@@ -56,7 +56,7 @@ describe("search store", () => {
     store.getState().handleEvent({ type: "matches", searchId: "search-1", matches: [found("c")] });
 
     expect(store.getState().matches.map((match) => match.name)).toEqual(["a", "b", "c"]);
-    expect(store.getState().selectedPath).toBe("/home/a");
+    expect(store.getState().selectedPaths).toEqual([]);
   });
 
   it("finishes with the summary", async () => {
@@ -141,7 +141,7 @@ describe("search store", () => {
     await typeAndSettle(store, "");
 
     expect(gateway.cancelSearch).toHaveBeenCalledWith("search-1");
-    expect(store.getState()).toMatchObject({ status: { type: "idle" }, matches: [], selectedPath: null });
+    expect(store.getState()).toMatchObject({ status: { type: "idle" }, matches: [], selectedPaths: [] });
   });
 
   it("does not search without a current folder", async () => {
@@ -168,10 +168,20 @@ describe("search store", () => {
 
     store.getState().moveSelection(1);
     store.getState().moveSelection(1);
-    expect(store.getState().selectedPath).toBe("/home/b");
+    expect(store.getState().selectedPaths).toEqual(["/home/b"]);
 
     store.getState().moveSelection(-5);
-    expect(store.getState().selectedPath).toBe("/home/a");
+    expect(store.getState().selectedPaths).toEqual(["/home/a"]);
+  });
+
+  it("steps from the first match when nothing is selected, because that is the one shown", async () => {
+    const { store } = setup();
+    await typeAndSettle(store, "rep");
+    store.getState().handleEvent({ type: "matches", searchId: "search-1", matches: [found("a"), found("b"), found("c")] });
+
+    store.getState().moveSelection(1);
+
+    expect(store.getState().selectedPaths).toEqual(["/home/b"]);
   });
 
   it("starts at once when opened with text and resets everything when closed", async () => {
@@ -185,5 +195,155 @@ describe("search store", () => {
     store.getState().close();
     expect(gateway.cancelSearch).toHaveBeenCalledWith("search-1");
     expect(store.getState()).toMatchObject({ isOpen: false, text: "", matches: [] });
+  });
+});
+
+describe("search store selection and results", () => {
+  async function withResults(names: string[]) {
+    const started = setup();
+    await typeAndSettle(started.store, "rep");
+    started.store.getState().handleEvent({
+      type: "matches",
+      searchId: "search-1",
+      matches: names.map((name) => found(name)),
+    });
+    return started;
+  }
+
+  it("selects one result, toggles others and extends a range from the anchor", async () => {
+    const { store } = await withResults(["a", "b", "c", "d"]);
+
+    store.getState().selectOnly("/home/a");
+    store.getState().toggleSelection("/home/c");
+    expect(store.getState().selectedPaths).toEqual(["/home/a", "/home/c"]);
+
+    store.getState().extendSelectionTo("/home/d", false);
+    expect(store.getState().selectedPaths).toEqual(["/home/c", "/home/d"]);
+  });
+
+  it("ignores a path that is not in the results", async () => {
+    const { store } = await withResults(["a"]);
+
+    store.getState().selectOnly("/home/missing");
+
+    expect(store.getState().selectedPaths).toEqual([]);
+  });
+
+  it("selects all, inverts and clears", async () => {
+    const { store } = await withResults(["a", "b", "c"]);
+
+    store.getState().selectAll();
+    expect(store.getState().selectedPaths).toHaveLength(3);
+    store.getState().selectOnly("/home/b");
+    store.getState().invertSelection();
+    expect(store.getState().selectedPaths).toEqual(["/home/a", "/home/c"]);
+    store.getState().clearSelection();
+    expect(store.getState()).toMatchObject({ selectedPaths: [], selectionAnchor: null });
+  });
+
+  it("never selects a result on its own when results arrive", async () => {
+    const { store } = await withResults(["a", "b"]);
+
+    store.getState().handleEvent({ type: "matches", searchId: "search-1", matches: [found("c")] });
+
+    expect(store.getState().selectedPaths).toEqual([]);
+  });
+
+  it("drops a removed folder with everything inside it and cleans the selection", async () => {
+    const { store } = await withResults([]);
+    store.getState().handleEvent({
+      type: "matches",
+      searchId: "search-1",
+      matches: [
+        { ...found("inside"), path: "/home/a/inside" },
+        found("a"),
+        found("b"),
+        found("ab"),
+      ],
+    });
+    store.getState().selectAll();
+
+    store.getState().removeResults(["/home/a"]);
+
+    expect(store.getState().matches.map((match) => match.path)).toEqual(["/home/b", "/home/ab"]);
+    expect(store.getState().selectedPaths).toEqual(["/home/b", "/home/ab"]);
+  });
+
+  it("relocates a moved folder and the results inside it, and keeps the selection on them", async () => {
+    const { store } = await withResults([]);
+    store.getState().handleEvent({
+      type: "matches",
+      searchId: "search-1",
+      matches: [{ ...found("inside"), path: "/home/docs/inside", relativeFolder: "docs" }, found("a")],
+    });
+    store.getState().selectOnly("/home/docs/inside");
+
+    store.getState().relocateResults([{ from: "/home/docs", to: "/home/archive" }]);
+
+    expect(store.getState().matches.map((match) => match.path)).toEqual(["/home/archive/inside", "/home/a"]);
+    expect(store.getState().matches[0]).toMatchObject({ name: "inside", relativeFolder: "archive" });
+    expect(store.getState().selectedPaths).toEqual(["/home/archive/inside"]);
+  });
+
+  it("relocates Windows paths", async () => {
+    const started = setup("C:\\home");
+    await typeAndSettle(started.store, "rep");
+    started.store.getState().handleEvent({
+      type: "matches",
+      searchId: "search-1",
+      matches: [{ ...found("a"), path: "C:\\home\\docs\\a.txt", name: "a.txt", relativeFolder: "docs" }],
+    });
+
+    started.store.getState().relocateResults([{ from: "C:\\home\\docs\\a.txt", to: "C:\\home\\docs\\b.txt" }]);
+
+    expect(started.store.getState().matches[0]).toMatchObject({
+      path: "C:\\home\\docs\\b.txt",
+      name: "b.txt",
+      relativeFolder: "docs",
+    });
+  });
+
+  it("drops a result that was moved out of the search folder and clears its selection", async () => {
+    const { store } = await withResults(["a", "b"]);
+    store.getState().selectOnly("/home/a");
+
+    store.getState().relocateResults([{ from: "/home/a", to: "/elsewhere/a" }]);
+
+    expect(store.getState().matches.map((match) => match.path)).toEqual(["/home/b"]);
+    expect(store.getState().selectedPaths).toEqual([]);
+  });
+
+  it("does not bring back a removed or renamed path from a late batch, nor add a duplicate", async () => {
+    const { store } = await withResults(["a", "b"]);
+    store.getState().removeResults(["/home/a"]);
+    store.getState().relocateResults([{ from: "/home/b", to: "/home/c" }]);
+
+    store.getState().handleEvent({
+      type: "matches",
+      searchId: "search-1",
+      matches: [found("a"), found("b"), found("c"), found("d"), found("d")],
+    });
+
+    expect(store.getState().matches.map((match) => match.path)).toEqual(["/home/c", "/home/d"]);
+  });
+
+  it("runs the same search again on restart and clears the selection", async () => {
+    const { store, gateway } = await withResults(["a"]);
+    store.setState({ isOpen: true });
+    store.getState().selectOnly("/home/a");
+
+    store.getState().restart();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(gateway.startSearch).toHaveBeenCalledTimes(2);
+    expect(store.getState()).toMatchObject({ matches: [], selectedPaths: [] });
+  });
+
+  it("does not restart a search that is closed", () => {
+    const { store, gateway } = setup();
+
+    store.getState().restart();
+
+    expect(gateway.startSearch).not.toHaveBeenCalled();
   });
 });

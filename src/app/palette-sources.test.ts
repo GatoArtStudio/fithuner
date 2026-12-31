@@ -61,6 +61,10 @@ async function createStores() {
   const directory = {
     currentDirectoryPath: () => directoryBrowsingStore.getState().listing?.path ?? null,
     selectedPaths: () => directoryBrowsingStore.getState().selectedPaths,
+    cursorPath: () => {
+      const selected = directoryBrowsingStore.getState().selectedPaths;
+      return selected[selected.length - 1] ?? null;
+    },
     refresh: async () => {},
     selectEntry: () => {},
   };
@@ -207,6 +211,29 @@ describe("buildPaletteItems", () => {
     expect(items).not.toContain("Move to trash");
     expect(items).not.toContain("New folder");
     expect(items).toContain("Open settings");
+  });
+
+  it("offers the file commands for the search selection, and not the folder's", async () => {
+    const stores = await createStores();
+    stores.searchStore.setState({ isOpen: true, selectedPaths: ["/home/ana/notes.txt"] });
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    expect(items).toEqual(expect.arrayContaining(["Rename", "Move to trash", "Delete permanently", "Copy", "Cut"]));
+    expect(items).not.toContain("New folder");
+    expect(items).not.toContain("Paste");
+    expect(items).not.toContain("Select all");
+  });
+
+  it("offers no file command for a search with nothing selected, whatever the folder holds", async () => {
+    const stores = await createStores();
+    stores.directoryBrowsingStore.getState().selectOnly("/home/ana/a.txt");
+    stores.searchStore.setState({ isOpen: true, selectedPaths: [] });
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    expect(items).not.toContain("Rename");
+    expect(items).not.toContain("Copy");
   });
 
   it("shows the Ctrl+H shortcut on the hidden files command", async () => {

@@ -81,7 +81,9 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   const isServerShown = isRemoteLocationOrNull(selectTabLocation(directory));
   const canChangeFiles = isFolderActive;
   const canSelectItems = canChangeFiles && selectHasVisibleEntries(directory);
-  const hasSelection = directory.selectedPaths.length > 0 && canChangeFiles;
+  /** While a search is open, the file commands act on the results, never on the folder underneath. */
+  const selectedCount = isTrashOpen ? 0 : isSearchOpen ? session.searchStore.getState().selectedPaths.length : directory.selectedPaths.length;
+  const hasSelection = selectedCount > 0;
   const { fileOperationsStore, fileClipboardStore, undoStore, trashStore } = stores;
   const trashEntries = trashStore.getState().entries;
   const isTrashListUnavailable = trashStore.getState().status === "error";

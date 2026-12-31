@@ -65,3 +65,9 @@ describe("undoActionFromTransfer", () => {
     expect(undoActionFromTransfer(finished("move", [{ from: "/a", to: "/b" }], "disk full"))).toBeNull();
   });
 });
+
+describe("permanent deletion", () => {
+  it("is never undoable", () => {
+    expect(undoActionFromOperation({ type: "deleted", paths: ["/home/ana/a.txt"] })).toBeNull();
+  });
+});

@@ -13,6 +13,12 @@ import {
 import { createServerFileOpener, isWindowsUserAgent } from "./open-server-file";
 import { bindRemoteConnections } from "./bind-remote-connections";
 import {
+  applySearchChange,
+  bindRenameToSearchResults,
+  searchChangeOfOperation,
+  searchChangeOfTransfer,
+} from "./bind-search-results";
+import {
   connectionNameOf as nameOfConnection,
   createRemoteConnectionsStore,
   tauriRemoteConnectionsGateway,
@@ -45,6 +51,7 @@ import {
   describePath,
   isRemoteLocation,
   trimTrailingSeparator,
+  withoutNestedPaths,
 } from "../shared/locations";
 import { createUndoStore } from "../undo-history";
 import { createToastStore } from "../shared/notifications/toast-store";
@@ -69,7 +76,22 @@ export function composeApplication() {
     searchGateway: tauriSearchGateway,
   });
   const workspaceStore = createWorkspaceStore<BrowsingSession>({
-    createSession: createBrowsingSession,
+    createSession: (startPath) => {
+      const session = createBrowsingSession(startPath);
+      const stopBindingRename = bindRenameToSearchResults({
+        searchStore: session.searchStore,
+        // Only the active tab shows the rename field, so changes in other tabs must not cancel it.
+        renamingPath: () => (activeSession().id === session.id ? fileOperationsStore.getState().renamingPath : null),
+        cancelRename: () => fileOperationsStore.getState().cancelRename(),
+      });
+      return {
+        ...session,
+        dispose: () => {
+          stopBindingRename();
+          session.dispose();
+        },
+      };
+    },
     disposeSession: (session) => session.dispose(),
     currentPathOf: (session) => selectTabLocation(session.directoryBrowsingStore.getState()) ?? undefined,
   });
@@ -79,6 +101,7 @@ export function composeApplication() {
     gateway: tauriFolderWatchGateway,
   });
   const activeSession = () => selectActiveSession(workspaceStore.getState());
+  const openSearchStores = () => Object.values(workspaceStore.getState().sessions).map((session) => session.searchStore);
   /** A drag held over an inactive tab opens it. The active tab is left alone, so no state changes for it. */
   const openTab = (tabId: string) => {
     const { workspace, activateTab } = workspaceStore.getState();
@@ -115,14 +138,30 @@ export function composeApplication() {
    * so it gives no folder and no selection either.
    */
   const isTrashShown = () => isTrashShownIn(activeSession());
+  const isSearchShown = () => activeSession().searchStore.getState().isOpen;
+  /** The folder that files dropped from other applications go to: the listed folder, unless the trash is shown. */
+  const dropFolderPath = (): string | null => (isTrashShown() ? null : (activeDirectory().listing?.path ?? null));
+  const lastOf = (paths: string[]): string | null => paths[paths.length - 1] ?? null;
   const actionTarget = {
-    currentDirectoryPath: (): string | null => (isTrashShown() ? null : (activeDirectory().listing?.path ?? null)),
-    selectedPaths: (): string[] => (isTrashShown() || activeDirectory().listing === null ? [] : activeDirectory().selectedPaths),
+    currentDirectoryPath: (): string | null => (isTrashShown() || isSearchShown() ? null : dropFolderPath()),
+    selectedPaths: (): string[] => {
+      if (isTrashShown()) return [];
+      if (isSearchShown()) return withoutNestedPaths(activeSession().searchStore.getState().selectedPaths);
+      return activeDirectory().listing === null ? [] : activeDirectory().selectedPaths;
+    },
+    cursorPath: (): string | null => {
+      if (isTrashShown()) return null;
+      if (isSearchShown()) return lastOf(activeSession().searchStore.getState().selectedPaths);
+      return lastOf(activeDirectory().selectedPaths);
+    },
   };
 
   const trashStore = createTrashStore({
     gateway: tauriTrashGateway,
-    onRestored: () => refreshAfterChange(),
+    onRestored: async () => {
+      await refreshAfterChange();
+      applySearchChange(openSearchStores(), { type: "reload" });
+    },
     notify: (message, tone) => toastStore.getState().push(message, tone),
   });
   const reloadTrashIfShown = () => {
@@ -146,6 +185,7 @@ export function composeApplication() {
       const sessions = Object.values(workspaceStore.getState().sessions);
       await Promise.all(sessions.map((session) => session.directoryBrowsingStore.getState().reload()));
       reloadTrashIfShown();
+      applySearchChange(openSearchStores(), { type: "reload" });
     },
     notify: (message, tone) => toastStore.getState().push(describeMessage(message), tone),
     isBlocked: isTrashShown,
@@ -160,13 +200,19 @@ export function composeApplication() {
       const action = undoActionFromOperation(event);
       if (action) undoStore.getState().record(action);
       if (event.type === "trashed") reloadTrashIfShown();
+      const searchChange = searchChangeOfOperation(event);
+      if (searchChange) applySearchChange(openSearchStores(), searchChange);
     },
     openServerFile: (path) => openServerFile(path),
     directory: {
       currentDirectoryPath: actionTarget.currentDirectoryPath,
       selectedPaths: actionTarget.selectedPaths,
+      cursorPath: actionTarget.cursorPath,
       refresh: refreshAfterChange,
-      selectEntry: (path) => activeDirectory().selectOnly(path),
+      selectEntry: (path) => {
+        if (isSearchShown()) activeSession().searchStore.getState().selectOnly(path);
+        else activeDirectory().selectOnly(path);
+      },
     },
     notifyError,
     shouldConfirmTrash: () => settingsStore.getState().settings.browsing.confirmBeforeTrash,
@@ -178,7 +224,7 @@ export function composeApplication() {
     gateway: tauriFileTransferGateway,
     refreshDirectory: refreshAfterChange,
     resolveDropTargetAt: findDropTargetAt,
-    currentDirectoryPath: actionTarget.currentDirectoryPath,
+    currentDirectoryPath: dropFolderPath,
     isDropBlockedAt,
     resolveTabIdAt: findTabIdAt,
     openTab,
@@ -186,6 +232,8 @@ export function composeApplication() {
     onTransferFinished: (finished) => {
       const action = undoActionFromTransfer(finished);
       if (action) undoStore.getState().record(action);
+      const searchChange = searchChangeOfTransfer(finished);
+      if (searchChange) applySearchChange(openSearchStores(), searchChange);
     },
     describeLocation: describeLocationOf,
     onNotConnected: markTabsOfPathDisconnected,

@@ -16,5 +16,6 @@ export type {
   FileOperationEvent,
 } from "./domain/entities/file-operation";
 export type { FileOperationsGateway } from "./application/ports/file-operations-gateway";
+export type { ContextMenuOrigin, ContextMenuRequest } from "./application/stores/file-operations-store";
 export { withoutServerTrash, SERVER_TRASH_UNSUPPORTED_MESSAGE } from "./application/without-server-trash";
 export { isProgramFile, PROGRAM_REFUSAL_MESSAGE } from "./domain/services/is-program-file";

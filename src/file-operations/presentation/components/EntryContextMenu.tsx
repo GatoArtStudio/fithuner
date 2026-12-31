@@ -1,10 +1,12 @@
 import { ContextMenu, type ContextMenuItem } from "../../../shared/components/ContextMenu";
 import { isRemoteLocation } from "../../../shared/locations";
 import type { EntryReference } from "../../domain/entities/file-operation";
+import type { ContextMenuOrigin } from "../../application/stores/file-operations-store";
 import { useFileOperations } from "../context/FileOperationsContext";
 
 interface EntryContextMenuProps {
-  renderExtraItems?: (target: EntryReference | null) => ContextMenuItem[];
+  /** Items the app adds for the target, shown above Rename and the deletion items. */
+  renderExtraItems?: (target: EntryReference | null, origin: ContextMenuOrigin) => ContextMenuItem[];
 }
 
 export function EntryContextMenu({ renderExtraItems }: EntryContextMenuProps) {
@@ -18,17 +20,19 @@ export function EntryContextMenu({ renderExtraItems }: EntryContextMenuProps) {
 
   if (!request) return null;
 
+  const { target, origin } = request;
+  const isSearchResult = origin === "search";
   const creationItems: ContextMenuItem[] = [
     { label: "New folder", shortcut: "Ctrl+Shift+N", onSelect: () => void createEntry("directory") },
     { label: "New file", shortcut: "Ctrl+Alt+N", onSelect: () => void createEntry("file") },
   ];
 
-  const { target } = request;
-  const extraItems = renderExtraItems?.(target) ?? [];
+  const extraItems = renderExtraItems?.(target, origin) ?? [];
   const extraSection: ContextMenuItem[] = extraItems.length > 0 ? [...extraItems, "separator"] : [];
   const isServerTarget = target !== null && isRemoteLocation(target.path);
+  // Search results open through the extra items, which also open folders in place of navigating to them.
   const openItems: ContextMenuItem[] =
-    target?.kind === "file"
+    target?.kind === "file" && !isSearchResult
       ? [{ label: "Open", shortcut: "Enter", onSelect: () => void openEntry(target.path) }, "separator"]
       : [];
   const deletionItems: ContextMenuItem[] = [
@@ -46,8 +50,7 @@ export function EntryContextMenu({ renderExtraItems }: EntryContextMenuProps) {
         ...extraSection,
         { label: "Rename", shortcut: "F2", onSelect: () => startRename(target.path) },
         ...deletionItems,
-        "separator",
-        ...creationItems,
+        ...(isSearchResult ? [] : ["separator" as const, ...creationItems]),
       ]
     : [...extraSection, ...creationItems];
 

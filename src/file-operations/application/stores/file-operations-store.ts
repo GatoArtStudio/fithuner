@@ -10,8 +10,12 @@ import { validateEntryName } from "../../domain/services/validate-entry-name";
 import { connectionIdOf, isRemoteLocation, nameOf, parentFoldersOf } from "../../../shared/locations";
 import type { FileOperationsGateway } from "../ports/file-operations-gateway";
 
+/** Where a context menu was opened: the folder list, or the results of a search. */
+export type ContextMenuOrigin = "folder" | "search";
+
 export interface ContextMenuRequest {
   target: EntryReference | null;
+  origin: ContextMenuOrigin;
   x: number;
   y: number;
 }
@@ -48,6 +52,8 @@ export interface FileOperationsDependencies {
   directory: {
     currentDirectoryPath: () => string | null;
     selectedPaths: () => string[];
+    /** The entry F2 renames: the last one picked, which is the cursor. */
+    cursorPath: () => string | null;
     /** Reloads what the change touched: the folders listed here, and every local folder. */
     refresh: (touchedFolders: string[]) => Promise<void>;
     selectEntry: (path: string) => void;
@@ -124,6 +130,11 @@ export function createFileOperationsStore({
       onCompleted?.({ type: "trashed", paths: trashed }),
     );
 
+  const deleteEntriesPermanently = (paths: string[]) =>
+    removeEntries("delete", paths, gateway.deleteEntriesPermanently, (deleted) =>
+      onCompleted?.({ type: "deleted", paths: deleted }),
+    );
+
   return createStore<FileOperationsState>((set, get) => ({
     renamingPath: null,
     renameError: null,
@@ -157,8 +168,7 @@ export function createFileOperationsStore({
     },
 
     startRename: (path) => {
-      const selectedPaths = directory.selectedPaths();
-      const target = path ?? selectedPaths[selectedPaths.length - 1];
+      const target = path ?? directory.cursorPath();
       if (target) set({ renamingPath: target, renameError: null });
     },
 
@@ -221,7 +231,7 @@ export function createFileOperationsStore({
       if (pending.mode === "trash") {
         await trashEntries(pending.paths);
       } else {
-        await removeEntries("delete", pending.paths, gateway.deleteEntriesPermanently);
+        await deleteEntriesPermanently(pending.paths);
       }
     },
 

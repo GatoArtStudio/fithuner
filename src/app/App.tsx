@@ -7,6 +7,7 @@ import {
 } from "../command-palette";
 import {
   useSearch,
+  useSearchSelectionShortcuts,
   useSearchShortcuts,
   useSelectedSearchResult,
 } from "../folder-search";
@@ -70,13 +71,15 @@ import {
   useRemoteConnections,
 } from "../remote-connections";
 import { UndoProvider, useUndoShortcuts } from "../undo-history";
-import { WorkspaceProvider, useWorkspaceShortcuts } from "../workspace";
+import { WorkspaceProvider, selectActiveSession, useWorkspace, useWorkspaceShortcuts } from "../workspace";
 import { DragAndDropProvider } from "../shared/drag-and-drop/DragAndDropContext";
 import { DragPreview } from "../shared/drag-and-drop/DragPreview";
 import { ToastProvider } from "../shared/notifications/ToastContext";
 import { ToastViewport } from "../shared/notifications/ToastViewport";
 import { ActiveSession } from "./ActiveSession";
+import type { BrowsingSession } from "./browsing-session";
 import { useEntryMenuItems } from "./useEntryMenuItems";
+import { useSearchResultActions } from "./useSearchResultActions";
 import { usePinnedFolders } from "./usePinnedFolders";
 import { WorkspaceView } from "./WorkspaceView";
 import { composeApplication } from "./composition-root";
@@ -96,7 +99,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   const isDialogOpen = useFileOperations((state) => state.pendingDeletion !== null);
   const isTrashDialogOpen = useTrash((state) => state.pendingPurge !== null);
   const isConflictDialogOpen = useFileTransfer((state) => state.transfers.some((transfer) => transfer.pendingConflict !== null));
-  const renderEntryMenuItems = useEntryMenuItems();
+  const activeSession = useWorkspace<BrowsingSession, BrowsingSession>(selectActiveSession);
+  const renderEntryMenuItems = useEntryMenuItems(useSearchResultActions(activeSession));
   const pinning = usePinnedFolders();
   const loadSettings = useSettings((state) => state.load);
   const runStartupCheck = useUpdates((state) => state.runStartupCheck);
@@ -132,7 +136,9 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     else void refreshDirectory();
   }, [isTrashOpen, reloadTrash, refreshDirectory]);
   const previewSource = isSearchOpen ? selectedResult : isTrashOpen ? null : selectedEntry;
-  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen ? 0 : directorySelectionCount;
+  const searchSelectionCount = useSearch((state) => state.selectedPaths.length);
+  const previewedResultCount = selectedResult ? 1 : 0;
+  const selectionCount = isSearchOpen ? Math.max(searchSelectionCount, previewedResultCount) : isTrashOpen ? 0 : directorySelectionCount;
   const previewLayout = usePreviewLayout();
   const previewTarget = useMemo<PreviewTarget | null>(
     () =>
@@ -155,9 +161,12 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     isSettingsOpen || isDialogOpen || isTrashDialogOpen || isConflictDialogOpen || renamingPath !== null || isConnectionDialogOpen,
   );
   useWorkspaceShortcuts(isSettingsOpen || isConnectionDialogOpen);
-  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
-  useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
-  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
+  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useSearchSelectionShortcuts(
+    !isSearchOpen || isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen,
+  );
+  useFileOperationShortcuts(isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
   useSelectionShortcuts(
     isDialogOpen ||
       renamingPath !== null ||
