@@ -26,6 +26,7 @@ function renderMenu(
     },
     directory: {
       selectedPaths: () => [path],
+      cursorPath: () => path,
       currentDirectoryPath: () => "remote://abc/var/www",
       refresh: vi.fn(async () => undefined),
       selectEntry: vi.fn(),
@@ -33,7 +34,7 @@ function renderMenu(
     notifyError: vi.fn(),
     openServerFile,
   });
-  act(() => store.getState().openContextMenu({ target: { path, kind: "file" }, x: 0, y: 0 }));
+  act(() => store.getState().openContextMenu({ target: { path, kind: "file" }, origin: "folder", x: 0, y: 0 }));
   render(
     <FileOperationsProvider store={store}>
       <EntryContextMenu renderExtraItems={renderExtraItems} />
@@ -83,6 +84,30 @@ describe("EntryContextMenu on a server file", () => {
     act(() => screen.getByRole("menuitem", { name: /^Delete permanently/ }).click());
 
     expect(store.getState().pendingDeletion).toMatchObject({ mode: "permanent", serverName: "server" });
+  });
+});
+
+describe("EntryContextMenu on a search result", () => {
+  function renderSearchMenu(path: string, kind: "file" | "directory") {
+    const store = renderMenu(path);
+    act(() => store.getState().openContextMenu({ target: { path, kind }, origin: "search", x: 0, y: 0 }));
+    return store;
+  }
+
+  it("offers Rename, Move to trash and Delete permanently, and no creation items", () => {
+    renderSearchMenu(LOCAL_FILE, "file");
+
+    expect(screen.getByRole("menuitem", { name: /^Rename/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /Move to trash/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /^Delete permanently/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /New folder/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /New file/ })).toBeNull();
+  });
+
+  it("does not add its own Open item, which the app provides for results", () => {
+    renderSearchMenu(LOCAL_FILE, "file");
+
+    expect(screen.queryByRole("menuitem", { name: /^Open/ })).toBeNull();
   });
 });
 

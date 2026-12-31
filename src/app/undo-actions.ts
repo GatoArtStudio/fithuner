@@ -10,6 +10,7 @@ function operationPaths(event: FileOperationEvent): string[] {
     case "created":
       return [event.path];
     case "trashed":
+    case "deleted":
       return event.paths;
   }
 }
@@ -24,6 +25,8 @@ export function undoActionFromOperation(event: FileOperationEvent): UndoableActi
       return { type: "create", path: event.path };
     case "trashed":
       return { type: "trash", paths: event.paths };
+    case "deleted":
+      return null;
   }
 }
 

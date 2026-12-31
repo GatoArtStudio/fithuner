@@ -8,11 +8,12 @@ Moving files with the mouse, inside Fithuner and between Fithuner and other appl
 - When the pointer leaves the window with the button still held, Fithuner ends its own drag and starts a drag of the operating system with the same files. Any application that accepts files can receive them.
 - The drag out offers a copy. Holding `Shift` when the pointer leaves the window offers a move; whether the other application moves or copies is its decision.
 - Files dragged in from other applications are always copied into the folder under the pointer (or the current folder).
+- Search results drag like the entries of a folder: the selected results go together, and a folder result is a drop target.
 - When the system drag ends, every open folder is reloaded.
 
 ## Limits
 - At most 500 items per drag. Items that no longer exist are skipped.
-- Search results cannot be dragged yet.
+- Dropping onto the empty area of the search results does nothing.
 - Windows and macOS behavior has not been checked by hand.
 
 ## Operating it

@@ -10,4 +10,6 @@ export {
   separatorOf,
   serverPathOf,
 } from "./location-style";
+export { enclosingPathIn } from "./enclosing-path";
 export { isInside } from "./is-inside";
+export { withoutNestedPaths } from "./without-nested-paths";

@@ -14,7 +14,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 - Undo and redo (`Ctrl+Z`, `Ctrl+Shift+Z`) for rename, create, move, copy and move to trash
 - Folders refresh on their own when other programs change them, and your tabs come back after a restart
 - Tabs and a split view with two panes side by side: every tab keeps its own folder, history, selection and search, and files can be dragged or sent from one pane to the other
-- Search by name in the current folder and its subfolders, with type filters and results that stream in while the search runs
+- Search by name in the current folder and its subfolders, with type filters and results that stream in while the search runs. Results work like the files of a folder: select, rename, copy, cut, move to trash, delete or drag them, and they stay up to date as you change files
 - Command palette (`Ctrl+K`) to run any command, jump to a folder or place, or type a path
 - Configurable file preview in a resizable side or bottom panel, plus Quick Look with `Space`: images, text and code with syntax highlighting, Markdown, JSON, CSV, PDF, audio, video and folders
 - Settings screen (`Ctrl+,`) with ten themes (Light, Dark, Black, Nord, Dracula, Catppuccin, Tokyo Night, Gruvbox, Solarized) or the one of your system, hidden files, trash confirmation and a Preview section to switch each file type on or off and set size limits
@@ -73,6 +73,7 @@ pnpm tauri dev
 | `Ctrl+\` | Split view on / off |
 | `F6` | Switch to the other pane |
 | `Ctrl+F` | Search this folder and its subfolders |
+| `Esc` in the search results | Clear the selection, then close the search |
 | `Ctrl+L` | Type a path in the path bar |
 | `Ctrl+K` / `Ctrl+Shift+P` | Command palette |
 | `Space` | Quick Look of the selected file (`↑` `↓` browse, `Space` or `Esc` close) |
@@ -137,6 +138,9 @@ pnpm tauri dev
 - `Ctrl+F` opens the search bar. Type to search by name (case and accents are ignored; every word must appear in the name). Results appear as they are found and show the folder they are in.
 - Filter by type (folders, files, images, documents, audio, video, archives, code) and choose whether to include hidden items.
 - `Enter` or double click opens a result (a folder opens in the explorer), `Ctrl+Enter` shows it in its folder, `Esc` closes the search. The preview panel and Quick Look follow the selected result.
+- Results can be selected like the entries of a folder: `Ctrl` or `Shift` with the mouse or arrow keys, `Ctrl+A` for all, `Ctrl+Shift+A` to invert. Nothing is selected when the results arrive. The first result is only a suggestion for `Enter` and the preview.
+- The right click menu of a result offers Open, Show in folder, Cut, Copy, Paste into folder (for folders), Pin to sidebar (for folders), Rename, Move to trash and Delete permanently. `F2`, `Delete`, `Shift+Delete`, `Ctrl+C`, `Ctrl+X`, `Ctrl+Z` and `Ctrl+Shift+Z` work on the selected results. New folder, New file and Paste work in folders only, not in the results.
+- Renamed, moved, trashed and deleted files change the results at once. A copy adds nothing, and undo or redo runs the search again.
 - Searches look at names only (not file contents) and stop after 10,000 results.
 
 ## Command palette
