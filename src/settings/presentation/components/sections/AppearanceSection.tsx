@@ -1,23 +1,15 @@
-import type { ThemePreference } from "../../../domain/entities/app-settings";
 import { useSettings } from "../../context/SettingsContext";
-import { SettingSelect } from "../SettingSelect";
-
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "Follow system" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
+import { ThemePicker } from "../ThemePicker";
 
 export function AppearanceSection() {
   const theme = useSettings((state) => state.settings.appearance.theme);
   const update = useSettings((state) => state.update);
 
   return (
-    <SettingSelect
+    <ThemePicker
       label="Theme"
-      description="Choose how Fithuner looks."
+      description="Choose how Fithuner looks. Applies as soon as you pick it."
       value={theme}
-      options={THEME_OPTIONS}
       onChange={(nextTheme) => void update({ appearance: { theme: nextTheme } })}
     />
   );

@@ -1,24 +1,4 @@
 :root {
-  color-scheme: light dark;
-
-  --color-background: #ffffff;
-  --color-surface: #f5f6f8;
-  --color-text: #1b1d21;
-  --color-text-muted: #6b7280;
-  --color-accent: #3b82f6;
-  --color-border: #e3e5e8;
-  --color-hover: rgb(0 0 0 / 5%);
-  --color-selection: rgb(59 130 246 / 16%);
-  --color-danger: #b42318;
-  --color-danger-surface: #fef3f2;
-  --color-popover: #ffffff;
-  --shadow-popover: 0 8px 24px rgb(0 0 0 / 18%);
-  --syntax-keyword: #8f3fb8;
-  --syntax-string: #1a7f37;
-  --syntax-number: #b35900;
-  --syntax-function: #0b62d6;
-  --syntax-variable: #a3314b;
-
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -35,13 +15,42 @@
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+:root:not([data-theme]) {
+  color-scheme: light dark;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --color-background: #ffffff;
+  --color-surface: #f5f6f8;
+  --color-text: #1b1d21;
+  --color-text-muted: #666d7b;
+  --color-accent: #3b82f6;
+  --color-on-accent: #ffffff;
+  --color-border: #e3e5e8;
+  --color-hover: rgb(0 0 0 / 5%);
+  --color-selection: rgb(59 130 246 / 16%);
+  --color-danger: #b42318;
+  --color-danger-surface: #fef3f2;
+  --color-popover: #ffffff;
+  --shadow-popover: 0 8px 24px rgb(0 0 0 / 18%);
+  --syntax-keyword: #8f3fb8;
+  --syntax-string: #1a7f37;
+  --syntax-number: #b35900;
+  --syntax-function: #0b62d6;
+  --syntax-variable: #a3314b;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme]) {
     --color-background: #16181c;
     --color-surface: #1e2126;
     --color-text: #e8eaed;
     --color-text-muted: #9aa0a8;
     --color-accent: #60a5fa;
+    --color-on-accent: #0b1220;
     --color-border: #2b2f36;
     --color-hover: rgb(255 255 255 / 6%);
     --color-selection: rgb(96 165 250 / 22%);
@@ -57,17 +66,14 @@
   }
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
   --color-background: #16181c;
   --color-surface: #1e2126;
   --color-text: #e8eaed;
   --color-text-muted: #9aa0a8;
   --color-accent: #60a5fa;
+  --color-on-accent: #0b1220;
   --color-border: #2b2f36;
   --color-hover: rgb(255 255 255 / 6%);
   --color-selection: rgb(96 165 250 / 22%);

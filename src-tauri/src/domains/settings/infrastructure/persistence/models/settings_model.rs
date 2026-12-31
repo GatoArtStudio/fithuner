@@ -44,7 +44,50 @@ impl Default for BrowsingModel {
 pub enum ThemeModel {
     Light,
     Dark,
+    Black,
+    Nord,
+    Dracula,
+    CatppuccinMocha,
+    TokyoNight,
+    GruvboxDark,
+    CatppuccinLatte,
+    SolarizedLight,
     #[default]
     #[serde(other)]
     System,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_every_theme_with_its_id() {
+        let names = [
+            (ThemeModel::System, "system"),
+            (ThemeModel::Light, "light"),
+            (ThemeModel::Dark, "dark"),
+            (ThemeModel::Black, "black"),
+            (ThemeModel::Nord, "nord"),
+            (ThemeModel::Dracula, "dracula"),
+            (ThemeModel::CatppuccinMocha, "catppuccinMocha"),
+            (ThemeModel::TokyoNight, "tokyoNight"),
+            (ThemeModel::GruvboxDark, "gruvboxDark"),
+            (ThemeModel::CatppuccinLatte, "catppuccinLatte"),
+            (ThemeModel::SolarizedLight, "solarizedLight"),
+        ];
+
+        for (theme, id) in names {
+            assert_eq!(serde_json::to_value(theme).unwrap(), id);
+            let read: ThemeModel = serde_json::from_value(serde_json::json!(id)).unwrap();
+            assert_eq!(serde_json::to_value(read).unwrap(), id);
+        }
+    }
+
+    #[test]
+    fn reads_unknown_theme_names_as_system() {
+        let theme: ThemeModel = serde_json::from_str(r#""sepia""#).unwrap();
+
+        assert!(matches!(theme, ThemeModel::System));
+    }
 }

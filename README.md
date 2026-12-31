@@ -17,7 +17,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 - Search by name in the current folder and its subfolders, with type filters and results that stream in while the search runs
 - Command palette (`Ctrl+K`) to run any command, jump to a folder or place, or type a path
 - Configurable file preview in a resizable side or bottom panel, plus Quick Look with `Space`: images, text and code with syntax highlighting, Markdown, JSON, CSV, PDF, audio, video and folders
-- Settings screen (`Ctrl+,`) with theme (system, light, dark), hidden files, trash confirmation and a Preview section to switch each file type on or off and set size limits
+- Settings screen (`Ctrl+,`) with ten themes (Light, Dark, Black, Nord, Dracula, Catppuccin, Tokyo Night, Gruvbox, Solarized) or the one of your system, hidden files, trash confirmation and a Preview section to switch each file type on or off and set size limits
 - Updates from Settings: Fithuner tells you when a new version exists and you choose when to download and install it
 
 ## Requirements

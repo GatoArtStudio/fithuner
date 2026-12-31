@@ -4,4 +4,12 @@ pub enum ThemePreference {
     System,
     Light,
     Dark,
+    Black,
+    Nord,
+    Dracula,
+    CatppuccinMocha,
+    TokyoNight,
+    GruvboxDark,
+    CatppuccinLatte,
+    SolarizedLight,
 }

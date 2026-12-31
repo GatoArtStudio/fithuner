@@ -1,4 +1,18 @@
-export type ThemePreference = "system" | "light" | "dark";
+export const THEME_PREFERENCES = [
+  "system",
+  "light",
+  "dark",
+  "black",
+  "nord",
+  "dracula",
+  "catppuccinMocha",
+  "tokyoNight",
+  "gruvboxDark",
+  "catppuccinLatte",
+  "solarizedLight",
+] as const;
+
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
 
 export interface AppearanceSettings {
   theme: ThemePreference;

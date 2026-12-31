@@ -53,7 +53,7 @@ describe("SettingsView", () => {
     const { store } = renderView();
 
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
-    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "dark" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
 
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeTruthy();
     expect(store.getState().settings.appearance.theme).toBe("dark");

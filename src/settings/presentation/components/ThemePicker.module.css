@@ -1,0 +1,207 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-3);
+}
+
+.option {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+
+.option:hover .card {
+  border-color: var(--color-text-muted);
+}
+
+.input:checked + .card {
+  border-color: var(--color-accent);
+}
+
+.input:focus-visible + .card {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.sample {
+  position: relative;
+  height: 72px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.darkHalf {
+  clip-path: inset(0 0 0 50%);
+}
+
+.layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 30%;
+  padding: 8px 7px;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.accentBar,
+.stripBar,
+.line,
+.selectedLine {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.accentBar {
+  width: 80%;
+  background: var(--color-accent);
+}
+
+.stripBar {
+  width: 60%;
+  background: var(--color-text-muted);
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  height: 12px;
+  padding-left: 5px;
+  border-radius: 3px;
+}
+
+.selectedRow {
+  background: var(--color-selection);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.line {
+  width: 70%;
+  background: var(--color-text-muted);
+}
+
+.selectedLine {
+  width: 55%;
+  background: var(--color-text);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  color: var(--color-on-accent);
+}
+
+.input:checked + .card .mark {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}

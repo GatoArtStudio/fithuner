@@ -7,11 +7,19 @@ use crate::domains::settings::domain::{
 };
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "camelCase")]
 pub enum ThemePreferenceDto {
     System,
     Light,
     Dark,
+    Black,
+    Nord,
+    Dracula,
+    CatppuccinMocha,
+    TokyoNight,
+    GruvboxDark,
+    CatppuccinLatte,
+    SolarizedLight,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,6 +63,14 @@ impl From<AppSettings> for SettingsDto {
                     ThemePreference::System => ThemePreferenceDto::System,
                     ThemePreference::Light => ThemePreferenceDto::Light,
                     ThemePreference::Dark => ThemePreferenceDto::Dark,
+                    ThemePreference::Black => ThemePreferenceDto::Black,
+                    ThemePreference::Nord => ThemePreferenceDto::Nord,
+                    ThemePreference::Dracula => ThemePreferenceDto::Dracula,
+                    ThemePreference::CatppuccinMocha => ThemePreferenceDto::CatppuccinMocha,
+                    ThemePreference::TokyoNight => ThemePreferenceDto::TokyoNight,
+                    ThemePreference::GruvboxDark => ThemePreferenceDto::GruvboxDark,
+                    ThemePreference::CatppuccinLatte => ThemePreferenceDto::CatppuccinLatte,
+                    ThemePreference::SolarizedLight => ThemePreferenceDto::SolarizedLight,
                 },
             },
             browsing: BrowsingSettingsDto {
@@ -81,6 +97,14 @@ impl From<SettingsDto> for AppSettings {
                     ThemePreferenceDto::System => ThemePreference::System,
                     ThemePreferenceDto::Light => ThemePreference::Light,
                     ThemePreferenceDto::Dark => ThemePreference::Dark,
+                    ThemePreferenceDto::Black => ThemePreference::Black,
+                    ThemePreferenceDto::Nord => ThemePreference::Nord,
+                    ThemePreferenceDto::Dracula => ThemePreference::Dracula,
+                    ThemePreferenceDto::CatppuccinMocha => ThemePreference::CatppuccinMocha,
+                    ThemePreferenceDto::TokyoNight => ThemePreference::TokyoNight,
+                    ThemePreferenceDto::GruvboxDark => ThemePreference::GruvboxDark,
+                    ThemePreferenceDto::CatppuccinLatte => ThemePreference::CatppuccinLatte,
+                    ThemePreferenceDto::SolarizedLight => ThemePreference::SolarizedLight,
                 },
             },
             browsing: BrowsingSettings {
@@ -102,6 +126,27 @@ impl From<SettingsDto> for AppSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_every_theme_with_its_id() {
+        let names = [
+            (ThemePreferenceDto::System, "system"),
+            (ThemePreferenceDto::Light, "light"),
+            (ThemePreferenceDto::Dark, "dark"),
+            (ThemePreferenceDto::Black, "black"),
+            (ThemePreferenceDto::Nord, "nord"),
+            (ThemePreferenceDto::Dracula, "dracula"),
+            (ThemePreferenceDto::CatppuccinMocha, "catppuccinMocha"),
+            (ThemePreferenceDto::TokyoNight, "tokyoNight"),
+            (ThemePreferenceDto::GruvboxDark, "gruvboxDark"),
+            (ThemePreferenceDto::CatppuccinLatte, "catppuccinLatte"),
+            (ThemePreferenceDto::SolarizedLight, "solarizedLight"),
+        ];
+
+        for (theme, id) in names {
+            assert_eq!(serde_json::to_value(theme).unwrap(), id);
+        }
+    }
 
     #[test]
     fn accepts_a_settings_payload_without_the_sidebar_section() {
