@@ -27,6 +27,7 @@ import {
   useDirectoryBrowsing,
   useSelectedEntry,
   useSelectionCount,
+  useSelectionShortcuts,
   useVisibleEntries,
 } from "../directory-browsing";
 import {
@@ -157,6 +158,16 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
   useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
   useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen || isConnectionDialogOpen);
+  useSelectionShortcuts(
+    isDialogOpen ||
+      renamingPath !== null ||
+      isSettingsOpen ||
+      isSearchOpen ||
+      isTrashOpen ||
+      isTrashDialogOpen ||
+      isConflictDialogOpen ||
+      isConnectionDialogOpen,
+  );
 
   useEffect(() => {
     let isDisposed = false;

@@ -2,7 +2,12 @@ import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
 import type { FileOperationsStore } from "../file-operations";
 import { isRemoteLocation, isRemoteLocationOrNull, nameOf } from "../shared/locations";
-import { selectTabLocation } from "../directory-browsing";
+import {
+  selectHasVisibleEntries,
+  selectTabLocation,
+  selectVisibleEntries,
+  type DirectoryBrowsingStore,
+} from "../directory-browsing";
 import type { PreviewStore } from "../file-preview";
 import {
   isPinned,
@@ -47,6 +52,11 @@ export interface PaletteStores {
 
 const RECENT_FOLDERS_LIMIT = 10;
 
+function runOnVisiblePaths(store: DirectoryBrowsingStore, action: "selectAll" | "invertSelection") {
+  const state = store.getState();
+  state[action](selectVisibleEntries(state).map((entry) => entry.path));
+}
+
 function buildPinCommand(stores: PaletteStores, folderPath: string | undefined, pinnedFolders: string[]): PaletteItem | null {
   if (folderPath === undefined) return null;
   const pinned = isPinned(pinnedFolders, folderPath);
@@ -70,6 +80,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   /** Server folders have no trash and no preview or search, but files on them can be changed like any others. */
   const isServerShown = isRemoteLocationOrNull(selectTabLocation(directory));
   const canChangeFiles = isFolderActive;
+  const canSelectItems = canChangeFiles && selectHasVisibleEntries(directory);
   const hasSelection = directory.selectedPaths.length > 0 && canChangeFiles;
   const { fileOperationsStore, fileClipboardStore, undoStore, trashStore } = stores;
   const trashEntries = trashStore.getState().entries;
@@ -147,7 +158,18 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       "hidden",
       directory.showHidden ? "Hide hidden files" : "Show hidden files",
       () => directory.toggleShowHidden(),
-      { keywords: ["dotfiles", "toggle"], isAvailable: !isTrashOpen },
+      { shortcut: "Ctrl+H", keywords: ["dotfiles", "toggle"], isAvailable: !isTrashOpen },
+    ),
+    command("select-all", "Select all", () => runOnVisiblePaths(session.directoryBrowsingStore, "selectAll"), {
+      shortcut: "Ctrl+A",
+      keywords: ["everything"],
+      isAvailable: canSelectItems,
+    }),
+    command(
+      "invert-selection",
+      "Invert selection",
+      () => runOnVisiblePaths(session.directoryBrowsingStore, "invertSelection"),
+      { shortcut: "Ctrl+Shift+A", keywords: ["flip", "toggle"], isAvailable: canSelectItems },
     ),
     command(
       "preview-panel",
