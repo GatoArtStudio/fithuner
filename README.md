@@ -6,7 +6,7 @@ A cross-platform file explorer focused on UI and UX, built with Tauri, React and
 - Fast, virtualized folder browsing with sidebar places, an editable path bar and back/forward history
 - Pin any folder to the sidebar and put your pinned folders in the order you like
 - Trash in the sidebar: see what you deleted, restore it or delete it for good (Linux and Windows; on macOS it opens Finder)
-- Browse servers over SFTP from the sidebar, with passwords kept in the system keychain (read only for now)
+- Browse servers over SFTP from the sidebar, with passwords kept in the system keychain, and create, rename, copy, move and delete files there
 - Open, create, rename and trash files and folders, with a context menu and inline rename
 - Copy, cut, paste and move with progress, cancellation and conflict resolution (replace, skip, keep both)
 - Drag and drop between folders, the sidebar and breadcrumbs, and drop files from other apps to copy them
@@ -103,7 +103,9 @@ pnpm tauri dev
 - "Add connection" under Network in the sidebar saves a server and opens it like any other folder. Sign in with a password, an SSH key file or your SSH agent.
 - The first time, Fithuner shows the fingerprint of the server and asks you to confirm it. If it changes later, Fithuner refuses to connect.
 - Passwords are only saved when you ask for it, in the system keychain. After a restart nothing connects on its own.
-- Servers are read only for now: you can browse folders, but not open, preview, search, copy or change files. Press `F5` to refresh. See [Remote connections](doc/remote-connections.md).
+- You can browse folders on a server, create, rename, copy, move and delete files there. Deleting is always permanent, because a server has no trash: Fithuner asks first, even when the trash confirmation is off.
+- Preview and open files on a server: text, code, Markdown, JSON, CSV and images can be previewed, and opening a file downloads a copy to a private folder and opens that copy. Changes to the copy are not uploaded to the server. Search, the trash and dragging files to other applications do not work on servers yet. Copy and paste of server files stay inside Fithuner, not the system clipboard.
+- Folders reload after a change, but there is no automatic refresh: press `F5` to see changes made by other programs. See [Remote connections](doc/remote-connections.md).
 
 ## Tabs and split view
 - Each pane has its own tab bar. A new tab opens in the folder you are in; right click a tab to duplicate it, move it to the other pane or close the others. Middle click closes a tab and dragging reorders it, or moves it to the other pane when dropped on that pane's tab bar.
@@ -139,6 +141,7 @@ pnpm tauri dev
 - Images zoom with the mouse wheel (around the pointer) and move when you drag them, in the side panel and in Quick Look. Double click or "Fit" returns to the fitted view.
 - The panel follows the selected file; drag its edge (or focus it and use the arrow keys) to resize it. Move it to the bottom in Settings > Preview.
 - Each file type can be turned off and has a size limit. Text is cut at the limit, PDFs and images over the limit offer "Preview anyway", and other types offer "Open with default app".
+- Files on a server: text and images are downloaded for the preview only (images over 20 MB are not). Video, audio, PDF and other files show their name, size and date with "Open", which downloads a copy first.
 - Markdown is sanitized before it is shown, and links are never followed from the preview.
 - Audio and video codecs depend on your system. On Linux you may need the GStreamer plugins for some formats.
 - Office documents, archives and fonts are not previewed yet.
