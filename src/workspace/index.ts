@@ -15,6 +15,7 @@ export type { TabDropPaths } from "./presentation/components/TabBar";
 export { WorkspaceProvider, useWorkspace } from "./presentation/context/WorkspaceContext";
 export { useWorkspaceShortcuts } from "./presentation/hooks/useWorkspaceShortcuts";
 export { SplitDivider } from "./presentation/components/SplitDivider";
+export { TabDragLayer } from "./presentation/components/TabDragLayer";
 export { SplitToggleButton } from "./presentation/components/SplitToggleButton";
 export type { WorkspaceLayoutGateway } from "./application/ports/workspace-layout-gateway";
 export { createLocalStorageWorkspaceLayoutGateway } from "./infrastructure/gateways/local-storage/local-storage-workspace-layout-gateway";

@@ -48,8 +48,19 @@
 }
 
 .tab[data-dragging="true"] {
-  background: var(--color-selection);
-  cursor: grabbing;
+  visibility: hidden;
+}
+
+.bar[data-motion="true"] .tab {
+  transition:
+    background var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar[data-motion="true"] .tab {
+    transition: none;
+  }
 }
 
 .title {
@@ -95,4 +106,9 @@
   height: 28px;
   margin-bottom: var(--space-1);
   color: var(--color-text-muted);
+}
+
+/* Hidden during a drag: in a narrow bar the sliding tabs would end up under it. */
+.bar[data-motion="true"] .newTab {
+  opacity: 0;
 }
