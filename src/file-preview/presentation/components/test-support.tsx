@@ -10,6 +10,7 @@ import { PreviewProvider } from "../context/PreviewContext";
 export function createFakeGateway(overrides: Partial<PreviewGateway> = {}): PreviewGateway {
   return {
     readText: vi.fn().mockResolvedValue(null),
+    readImage: vi.fn().mockResolvedValue(new ArrayBuffer(0)),
     summarizeFolder: vi.fn(),
     assetUrl: (path) => `asset://${path}`,
     ...overrides,

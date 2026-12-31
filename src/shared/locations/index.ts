@@ -1,4 +1,6 @@
-export { ancestorsOf, nameOf, parentOf, trimTrailingSeparator } from "./location-parts";
+export { ancestorsOf, nameOf, parentFoldersOf, parentOf, trimTrailingSeparator } from "./location-parts";
+export { describeLocation, describeLocationsIn, describePath } from "./location-labels";
+export type { ConnectionNameOf } from "./location-labels";
 export {
   connectionIdOf,
   formatRemoteLocation,

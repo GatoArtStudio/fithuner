@@ -1,13 +1,13 @@
-import { useDragSession } from "./DragAndDropContext";
-import { nameOf } from "../locations";
+import { useDragAndDropConfig, useDragSession } from "./DragAndDropContext";
 import styles from "./DragPreview.module.css";
 
 export function DragPreview() {
   const session = useDragSession((state) => state.session);
+  const { describeLocation } = useDragAndDropConfig();
 
   if (!session) return null;
 
-  const verb = session.isCopy ? "Copy" : "Move";
+  const verb = session.mode === "copy" ? "Copy" : "Move";
   const title = session.itemCount > 1 ? `${session.itemCount} items` : session.label;
 
   return (
@@ -15,7 +15,7 @@ export function DragPreview() {
       <span className={styles.title}>{title}</span>
       {session.hoverPath !== null && (
         <span className={styles.destination}>
-          {verb} to {nameOf(session.hoverPath)}
+          {verb} to {describeLocation(session.hoverPath)}
         </span>
       )}
     </div>

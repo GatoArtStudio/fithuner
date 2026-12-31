@@ -130,9 +130,12 @@ async function createStores() {
         deleteEntriesPermanently: vi.fn(),
         moveEntries: vi.fn(),
         restoreEntries: vi.fn(),
+        prepareOpeningFolder: vi.fn(),
+        openDownloadedCopy: vi.fn(),
       },
       directory,
       notifyError: vi.fn(),
+      openServerFile: vi.fn(),
     }),
     fileClipboardStore: createFileClipboardStore({
       gateway: { placeFiles: vi.fn(), readFiles: vi.fn(), clearCutMarker: vi.fn() },

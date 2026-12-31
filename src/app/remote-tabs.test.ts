@@ -3,7 +3,7 @@ import { createDirectoryBrowsingStore, selectTabLocation, type DirectoryGateway 
 import { createSettingsStore } from "../settings";
 import { layoutOf, type Workspace } from "../workspace";
 import { createBrowsingSessionFactory, type BrowsingSession } from "./browsing-session";
-import { markConnectionTabsDisconnected, reopenConnectionTabs } from "./remote-tabs";
+import { markConnectionTabsDisconnected, reopenConnectionTabs, withConnectionLossReported } from "./remote-tabs";
 
 const SERVER_FOLDER = "remote://abc/var/www";
 
@@ -117,5 +117,45 @@ describe("reopenConnectionTabs", () => {
 
     expect(reopened.getState().listing?.path).toBe(SERVER_FOLDER);
     expect(listDirectory).not.toHaveBeenCalledWith("remote://xyz/srv");
+  });
+});
+
+describe("withConnectionLossReported", () => {
+  function previewGateway() {
+    return {
+      readText: vi.fn(async () => null),
+      readImage: vi.fn(async () => new ArrayBuffer(0)),
+      summarizeFolder: vi.fn(),
+      assetUrl: (path: string) => path,
+    };
+  }
+
+  it("reports the server path when a text read finds the connection gone, and passes the error on", async () => {
+    const inner = previewGateway();
+    const failure = { kind: "notConnected", message: "Not connected" };
+    inner.readText.mockRejectedValueOnce(failure);
+    const onNotConnected = vi.fn();
+    const gateway = withConnectionLossReported(inner, onNotConnected);
+
+    await expect(gateway.readText(`${SERVER_FOLDER}/a.txt`, 10)).rejects.toBe(failure);
+    expect(onNotConnected).toHaveBeenCalledWith(`${SERVER_FOLDER}/a.txt`);
+  });
+
+  it("reports a lost connection for an image read too", async () => {
+    const inner = previewGateway();
+    inner.readImage.mockRejectedValueOnce({ kind: "notConnected", message: "Not connected" });
+    const onNotConnected = vi.fn();
+
+    await expect(withConnectionLossReported(inner, onNotConnected).readImage(`${SERVER_FOLDER}/a.png`)).rejects.toBeDefined();
+    expect(onNotConnected).toHaveBeenCalledWith(`${SERVER_FOLDER}/a.png`);
+  });
+
+  it("does not report other failures", async () => {
+    const inner = previewGateway();
+    inner.readText.mockRejectedValueOnce({ kind: "tooLarge", message: "Too large" });
+    const onNotConnected = vi.fn();
+
+    await expect(withConnectionLossReported(inner, onNotConnected).readText(`${SERVER_FOLDER}/a.txt`, 10)).rejects.toBeDefined();
+    expect(onNotConnected).not.toHaveBeenCalled();
   });
 });

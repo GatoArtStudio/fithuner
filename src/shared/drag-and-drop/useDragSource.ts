@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useDragAndDropConfig } from "./DragAndDropContext";
+import { useDragAndDropConfig, type DragMode, type DragModifiers } from "./DragAndDropContext";
 import { blockSelection } from "./block-selection";
 import { findDropTargetAt, highlightDropTarget } from "./drop-targets";
 import { isOutsideWindow } from "./window-bounds";
@@ -17,8 +17,12 @@ export interface DragStartEvent {
   clientY: number;
 }
 
+function modifiersOf(event: MouseEvent | PointerEvent): DragModifiers {
+  return { copyKey: event.ctrlKey || event.metaKey, moveKey: event.shiftKey };
+}
+
 export function useDragSource() {
-  const { store, canDrop, onDrop, onLeaveWindow } = useDragAndDropConfig();
+  const { store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow } = useDragAndDropConfig();
 
   return useCallback(
     (startEvent: DragStartEvent, payload: DragPayload) => {
@@ -26,23 +30,26 @@ export function useDragSource() {
 
       let isDragging = false;
       let hoverPath: string | null = null;
-      let isCopy = false;
+      let mode: DragMode = "move";
+      let lastModifiers: DragModifiers = { copyKey: false, moveKey: false };
       const releaseSelection = blockSelection();
+      const canStartSystemDrag = onLeaveWindow !== undefined && (canLeaveWindow?.(payload.paths) ?? true);
 
       function resolveHover(event: PointerEvent) {
-        isCopy = event.ctrlKey || event.metaKey;
+        lastModifiers = modifiersOf(event);
         const candidate = findDropTargetAt(event.clientX, event.clientY);
         hoverPath = candidate !== null && canDrop(payload.paths, candidate) ? candidate : null;
+        if (hoverPath !== null) mode = modeFor(payload.paths, hoverPath, lastModifiers);
         highlightDropTarget(hoverPath);
       }
 
-      function leaveWindow(isShiftHeld: boolean) {
+      function leaveWindow(modifiers: DragModifiers) {
         finish(false);
-        onLeaveWindow?.({ paths: payload.paths, mode: isShiftHeld ? "move" : "copy" });
+        onLeaveWindow?.({ paths: payload.paths, mode: modifiers.moveKey ? "move" : "copy" });
       }
 
       function handleDocumentLeave(event: MouseEvent) {
-        if (isDragging && onLeaveWindow) leaveWindow(event.shiftKey);
+        if (isDragging && canStartSystemDrag) leaveWindow(modifiersOf(event));
       }
 
       function handlePointerMove(event: PointerEvent) {
@@ -56,19 +63,19 @@ export function useDragSource() {
             x: event.clientX,
             y: event.clientY,
             hoverPath: null,
-            isCopy: false,
+            mode: "move",
           });
         }
         const windowSize = { width: window.innerWidth, height: window.innerHeight };
-        if (onLeaveWindow && isOutsideWindow({ x: event.clientX, y: event.clientY }, windowSize)) {
-          leaveWindow(event.shiftKey);
+        if (canStartSystemDrag && isOutsideWindow({ x: event.clientX, y: event.clientY }, windowSize)) {
+          leaveWindow(modifiersOf(event));
           return;
         }
         resolveHover(event);
-        store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, isCopy });
+        store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, mode });
       }
 
-      function finish(shouldDrop: boolean) {
+      function finish(shouldDrop: boolean, modifiers: DragModifiers = lastModifiers) {
         window.removeEventListener("pointermove", handlePointerMove);
         window.removeEventListener("pointerup", handlePointerUp);
         window.removeEventListener("pointercancel", handleCancel);
@@ -83,12 +90,16 @@ export function useDragSource() {
         store.getState().end();
         suppressNextClick();
         if (shouldDrop && dropTarget !== null) {
-          onDrop({ paths: payload.paths, targetPath: dropTarget, isCopy });
+          onDrop({
+            paths: payload.paths,
+            targetPath: dropTarget,
+            mode: modeFor(payload.paths, dropTarget, modifiers),
+          });
         }
       }
 
-      function handlePointerUp() {
-        finish(true);
+      function handlePointerUp(event: PointerEvent) {
+        finish(true, modifiersOf(event));
       }
 
       function handleCancel() {
@@ -108,7 +119,7 @@ export function useDragSource() {
       window.addEventListener("blur", handleCancel);
       document.documentElement.addEventListener("mouseleave", handleDocumentLeave);
     },
-    [store, canDrop, onDrop, onLeaveWindow],
+    [store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow],
   );
 }
 

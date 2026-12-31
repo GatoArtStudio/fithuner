@@ -48,6 +48,16 @@ function isWindowsRoot(path: string): boolean {
   return WINDOWS_DRIVE_ROOT_PATTERN.test(path) || WINDOWS_UNC_ROOT_PATTERN.test(path);
 }
 
+/** The distinct folders that contain the given locations, in the order they first appear. */
+export function parentFoldersOf(locations: string[]): string[] {
+  const folders = new Set<string>();
+  for (const location of locations) {
+    const parent = parentOf(location);
+    if (parent !== null) folders.add(trimTrailingSeparator(parent));
+  }
+  return [...folders];
+}
+
 /** The location and all its parents, from the root down to the location itself. */
 export function ancestorsOf(location: string): string[] {
   const ancestors: string[] = [];

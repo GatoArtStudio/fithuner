@@ -1,4 +1,5 @@
 import { ContextMenu, type ContextMenuItem } from "../../../shared/components/ContextMenu";
+import { isRemoteLocation } from "../../../shared/locations";
 import type { EntryReference } from "../../domain/entities/file-operation";
 import { useFileOperations } from "../context/FileOperationsContext";
 
@@ -25,25 +26,26 @@ export function EntryContextMenu({ renderExtraItems }: EntryContextMenuProps) {
   const { target } = request;
   const extraItems = renderExtraItems?.(target) ?? [];
   const extraSection: ContextMenuItem[] = extraItems.length > 0 ? [...extraItems, "separator"] : [];
-  if (request.readOnly) {
-    if (extraItems.length === 0) return null;
-    return <ContextMenu x={request.x} y={request.y} items={extraItems} onClose={close} />;
-  }
+  const isServerTarget = target !== null && isRemoteLocation(target.path);
+  const openItems: ContextMenuItem[] =
+    target?.kind === "file"
+      ? [{ label: "Open", shortcut: "Enter", onSelect: () => void openEntry(target.path) }, "separator"]
+      : [];
+  const deletionItems: ContextMenuItem[] = [
+    ...(isServerTarget ? [] : [{ label: "Move to trash", shortcut: "Delete", onSelect: () => void trashSelected() }]),
+    {
+      label: "Delete permanently",
+      shortcut: "Shift+Delete",
+      isDanger: true,
+      onSelect: requestPermanentDelete,
+    },
+  ];
   const items: ContextMenuItem[] = target
     ? [
-        ...(target.kind === "file"
-          ? [{ label: "Open", shortcut: "Enter", onSelect: () => void openEntry(target.path) }]
-          : []),
-        ...(target.kind === "file" ? ["separator" as const] : []),
+        ...openItems,
         ...extraSection,
         { label: "Rename", shortcut: "F2", onSelect: () => startRename(target.path) },
-        { label: "Move to trash", shortcut: "Delete", onSelect: () => void trashSelected() },
-        {
-          label: "Delete permanently",
-          shortcut: "Shift+Delete",
-          isDanger: true,
-          onSelect: requestPermanentDelete,
-        },
+        ...deletionItems,
         "separator",
         ...creationItems,
       ]

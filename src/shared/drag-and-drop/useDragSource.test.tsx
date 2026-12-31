@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DragAndDropProvider } from "./DragAndDropContext";
+import { DragAndDropProvider, type DragModifiers } from "./DragAndDropContext";
 import { createDragSessionStore } from "./drag-session-store";
 import { useDragSource } from "./useDragSource";
 
@@ -9,7 +9,10 @@ function pointer(type: string, clientX: number, clientY: number, init: MouseEven
   window.dispatchEvent(new MouseEvent(type, { clientX, clientY, ...init }));
 }
 
-function setup(canDrop = () => true, withLeaveHandler = false) {
+const copyWhenCtrl = (_paths: string[], _target: string, modifiers: DragModifiers) =>
+  modifiers.copyKey ? ("copy" as const) : ("move" as const);
+
+function setup(canDrop = () => true, withLeaveHandler = false, canLeaveWindow = () => true, modeFor = copyWhenCtrl) {
   const store = createDragSessionStore();
   const onDrop = vi.fn();
   const onLeaveWindow = vi.fn();
@@ -17,6 +20,9 @@ function setup(canDrop = () => true, withLeaveHandler = false) {
     <DragAndDropProvider
       store={store}
       canDrop={canDrop}
+      modeFor={modeFor}
+      describeLocation={(location) => location}
+      canLeaveWindow={canLeaveWindow}
       onDrop={onDrop}
       onLeaveWindow={withLeaveHandler ? onLeaveWindow : undefined}
     >
@@ -61,7 +67,7 @@ describe("useDragSource", () => {
 
     act(() => pointer("pointerup", 40, 40));
 
-    expect(onDrop).toHaveBeenCalledWith({ paths: ["/a.txt"], targetPath: "/docs", isCopy: false });
+    expect(onDrop).toHaveBeenCalledWith({ paths: ["/a.txt"], targetPath: "/docs", mode: "move" });
     expect(store.getState().session).toBeNull();
   });
 
@@ -74,7 +80,23 @@ describe("useDragSource", () => {
       pointer("pointerup", 40, 40, { ctrlKey: true });
     });
 
-    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ isCopy: true }));
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ mode: "copy" }));
+  });
+
+  it("shows the action of the hovered folder in the session, and drops with the keys of the release", () => {
+    const modeFor = vi.fn(copyWhenCtrl);
+    const { store, onDrop, beginDrag } = setup(() => true, false, () => true, modeFor);
+
+    act(() => {
+      beginDrag(start, payload);
+      pointer("pointermove", 40, 40, { ctrlKey: true });
+    });
+    expect(store.getState().session?.mode).toBe("copy");
+
+    act(() => pointer("pointerup", 40, 40));
+
+    expect(modeFor).toHaveBeenLastCalledWith(["/a.txt"], "/docs", { copyKey: false, moveKey: false });
+    expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ mode: "move" }));
   });
 
   it("ignores targets that cannot accept the dragged items", () => {
@@ -133,6 +155,44 @@ describe("useDragSource", () => {
       expect(onLeaveWindow).toHaveBeenCalledWith({ paths: ["/a.txt"], mode: "copy" });
       expect(store.getState().session).toBeNull();
       expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it("starts no system drag for paths that must stay in Fithuner, and cancels nothing", () => {
+      const { store, onDrop, onLeaveWindow, beginDrag } = setup(() => true, true, () => false);
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", outside(), 40);
+        document.documentElement.dispatchEvent(new MouseEvent("mouseleave"));
+      });
+
+      expect(onLeaveWindow).not.toHaveBeenCalled();
+      expect(store.getState().session).not.toBeNull();
+
+      act(() => {
+        pointer("pointermove", 40, 40);
+        pointer("pointerup", 40, 40);
+      });
+
+      expect(onDrop).toHaveBeenCalledWith({ paths: ["/a.txt"], targetPath: "/docs", mode: "move" });
+    });
+
+    it("drops nothing when the pointer is released outside the window", () => {
+      const { store, onDrop, onLeaveWindow, beginDrag } = setup(() => true, true, () => false);
+      const folder = document.getElementById("folder");
+      document.elementFromPoint = vi.fn((x: number) => (x > window.innerWidth ? null : folder));
+
+      act(() => {
+        beginDrag(start, payload);
+        pointer("pointermove", 40, 40);
+        pointer("pointermove", outside(), 40);
+        pointer("pointerup", outside(), 40);
+      });
+
+      expect(onLeaveWindow).not.toHaveBeenCalled();
+      expect(onDrop).not.toHaveBeenCalled();
+      expect(store.getState().session).toBeNull();
     });
 
     it("offers a move while Shift is held", () => {

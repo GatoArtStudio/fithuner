@@ -8,7 +8,7 @@ import styles from "./TransferPanel.module.css";
 function describeTransfer(transfer: ActiveTransfer): string {
   const verb = transfer.mode === "copy" ? "Copying" : "Moving";
   const items = transfer.itemCount === 1 ? "1 item" : `${transfer.itemCount} items`;
-  return `${verb} ${items} to ${nameOf(transfer.destinationDirectory)}`;
+  return `${verb} ${items} to ${transfer.destinationLabel}`;
 }
 
 function TransferRow({ transfer, nowMillis }: { transfer: ActiveTransfer; nowMillis: number }) {

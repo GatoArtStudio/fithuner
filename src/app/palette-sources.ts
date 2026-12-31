@@ -1,7 +1,7 @@
 import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
 import type { FileOperationsStore } from "../file-operations";
-import { isRemoteLocationOrNull, nameOf } from "../shared/locations";
+import { isRemoteLocation, isRemoteLocationOrNull, nameOf } from "../shared/locations";
 import { selectTabLocation } from "../directory-browsing";
 import type { PreviewStore } from "../file-preview";
 import {
@@ -29,6 +29,8 @@ export type PaletteSession = Pick<
 
 export interface PaletteStores {
   activeSession: () => PaletteSession;
+  /** The full path as a person reads it, such as "Production/var/www" for a server folder. */
+  describePath?: (location: string) => string;
   notify: (message: string) => void;
   placesStore: PlacesStore;
   fileOperationsStore: FileOperationsStore;
@@ -65,9 +67,9 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   const isSearchOpen = session.searchStore.getState().isOpen;
   const isTrashOpen = session.trashViewStore.getState().isOpen;
   const isFolderActive = !isSearchOpen && !isTrashOpen;
-  /** Servers are read only: no file command is offered there, but sorting, history and refresh still are. */
+  /** Server folders have no trash and no preview or search, but files on them can be changed like any others. */
   const isServerShown = isRemoteLocationOrNull(selectTabLocation(directory));
-  const canChangeFiles = isFolderActive && !isServerShown;
+  const canChangeFiles = isFolderActive;
   const hasSelection = directory.selectedPaths.length > 0 && canChangeFiles;
   const { fileOperationsStore, fileClipboardStore, undoStore, trashStore } = stores;
   const trashEntries = trashStore.getState().entries;
@@ -94,7 +96,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("trash", "Move to trash", () => void fileOperationsStore.getState().trashSelected(), {
       shortcut: "Delete",
       keywords: ["delete", "remove", "bin"],
-      isAvailable: hasSelection,
+      isAvailable: hasSelection && !isServerShown,
     }),
     command("delete", "Delete permanently", () => fileOperationsStore.getState().requestPermanentDelete(), {
       shortcut: "Shift+Delete",
@@ -199,6 +201,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
 }
 
 function buildPlaces(stores: PaletteStores): PaletteItem[] {
+  const describe = stores.describePath ?? ((location: string) => location);
   const session = stores.activeSession();
   const { history } = session.navigationStore.getState();
   const { places } = stores.placesStore.getState();
@@ -210,7 +213,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
   const placeItems: PaletteItem[] = places.map((place) => ({
     id: `place:${place.path}`,
     title: `Go to ${place.label}`,
-    subtitle: place.path,
+    subtitle: describe(place.path),
     group: "places",
     keywords: [place.label, place.path],
     run: navigateTo(place.path),
@@ -221,7 +224,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     .map((path) => ({
       id: `pinned:${path}`,
       title: `Go to ${pinnedFolderLabel(path)}`,
-      subtitle: path,
+      subtitle: describe(path),
       group: "places",
       keywords: [path],
       run: navigateTo(path),
@@ -233,8 +236,8 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     .slice(0, RECENT_FOLDERS_LIMIT);
   const recentItems: PaletteItem[] = recentPaths.map((path) => ({
     id: `recent:${path}`,
-    title: `Go to ${nameOf(path) || path}`,
-    subtitle: `Recent: ${path}`,
+    title: `Go to ${isRemoteLocation(path) ? describe(path) : nameOf(path) || path}`,
+    subtitle: `Recent: ${describe(path)}`,
     group: "places",
     keywords: [path],
     run: navigateTo(path),

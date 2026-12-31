@@ -6,7 +6,8 @@ export interface DragSession {
   x: number;
   y: number;
   hoverPath: string | null;
-  isCopy: boolean;
+  /** What a drop on the hovered folder does. */
+  mode: "copy" | "move";
 }
 
 export interface DragSessionState {

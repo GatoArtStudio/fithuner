@@ -4,6 +4,7 @@ export type FileOperationErrorKind =
   | "alreadyExists"
   | "notFound"
   | "permissionDenied"
+  | "notConnected"
   | "unsupported"
   | "invalidName"
   | "unexpected";
