@@ -35,6 +35,7 @@ function createSecondSession(startPath: string): BrowsingSession {
     navigationStore,
     searchStore,
     trashViewStore: createTrashViewStore(),
+    started: Promise.resolve(null),
     dispose: () => {},
   };
 }
@@ -79,6 +80,7 @@ async function createStores() {
     navigationStore,
     searchStore,
     trashViewStore: createTrashViewStore(),
+    started: Promise.resolve(null),
     dispose: () => {},
   };
   let createdSessions = 0;

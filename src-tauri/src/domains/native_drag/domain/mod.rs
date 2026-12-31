@@ -3,7 +3,7 @@ mod enums;
 mod errors;
 mod services;
 
-pub use entities::{NativeDragOutcome, NativeDragRequest};
+pub use entities::{NativeDragKeys, NativeDragOutcome, NativeDragRequest};
 pub use enums::NativeDragMode;
 pub use errors::NativeDragError;
 pub use services::DragRequestValidator;

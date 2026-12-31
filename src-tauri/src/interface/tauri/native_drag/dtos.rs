@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::domains::native_drag::domain::{NativeDragError, NativeDragMode, NativeDragOutcome};
+use crate::domains::native_drag::domain::{
+    NativeDragError, NativeDragKeys, NativeDragMode, NativeDragOutcome,
+};
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -31,6 +33,22 @@ impl From<NativeDragOutcome> for NativeDragFinishedDto {
                 NativeDragOutcome::Dropped => "dropped",
                 NativeDragOutcome::Cancelled => "cancelled",
             },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeDragKeysDto {
+    copy_key: bool,
+    move_key: bool,
+}
+
+impl From<NativeDragKeys> for NativeDragKeysDto {
+    fn from(keys: NativeDragKeys) -> Self {
+        Self {
+            copy_key: keys.copy_key,
+            move_key: keys.move_key,
         }
     }
 }
@@ -72,6 +90,19 @@ mod tests {
             serde_json::json!({ "outcome": "dropped" })
         );
         assert_eq!(error.unwrap()["kind"], serde_json::json!("missingEntries"));
+    }
+
+    #[test]
+    fn serializes_the_held_keys() {
+        let keys = NativeDragKeysDto::from(NativeDragKeys {
+            copy_key: true,
+            move_key: false,
+        });
+
+        assert_eq!(
+            serde_json::to_value(keys).unwrap(),
+            serde_json::json!({ "copyKey": true, "moveKey": false })
+        );
     }
 
     #[test]

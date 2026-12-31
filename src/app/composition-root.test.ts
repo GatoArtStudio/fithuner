@@ -17,6 +17,7 @@ function listingCalls() {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, args?: { path?: string; parentPath?: string }) => {
+    if (command === "take_open_requests") return [];
     if (command === "list_directory") return { path: args?.path ?? "/home/ana", parentPath: null, entries: [] };
     if (command === "create_entry") return `${args?.parentPath}/New folder`;
     return undefined;
@@ -67,7 +68,7 @@ describe("composeApplication with several sessions", () => {
     const application = composeApplication();
     await vi.waitFor(() => expect(listingCalls()).toHaveLength(1));
 
-    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "move" });
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], label: "a.txt", mode: "move" });
 
     expect(invoke).toHaveBeenCalledWith("start_native_drag", { paths: ["/home/ana/a.txt"], mode: "move" });
   });
@@ -79,7 +80,7 @@ describe("composeApplication with several sessions", () => {
     });
     const application = composeApplication();
 
-    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], mode: "copy" });
+    application.dragAndDrop.onLeaveWindow({ paths: ["/home/ana/a.txt"], label: "a.txt", mode: "copy" });
 
     await vi.waitFor(() =>
       expect(application.toastStore.getState().toasts.map((toast) => toast.message)).toContain("No window"),

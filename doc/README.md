@@ -3,4 +3,5 @@
 - [Path bar](path-bar.md): typing a path, long paths and what the errors mean.
 - [Remote connections](remote-connections.md): opening servers over SFTP, identity checks and saved passwords.
 - [Drag and drop](drag-and-drop.md): inside the window and to other applications.
+- [Opening from other applications](open-from-apps.md): `fithuner <path>`, "Show in folder" and the default folder application.
 - [Release notes](releases/): one file per version, shown inside the app when it updates.

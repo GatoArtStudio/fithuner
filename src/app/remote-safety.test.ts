@@ -77,6 +77,7 @@ beforeEach(() => {
   systemClipboard = { paths: [LOCAL_FILE], intent: "copy" };
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, args?: { path?: string; parentPath?: string; paths?: string[] }) => {
+    if (command === "take_open_requests") return [];
     if (command === "list_directory") {
       const path = args?.path ?? LOCAL_FOLDER;
       if (path.startsWith("remote://")) {
@@ -403,7 +404,7 @@ describe("server folders: what stays blocked", () => {
     const { application } = await composeOnServerFolder();
 
     expect(application.dragAndDrop.canLeaveWindow([SERVER_FILE])).toBe(false);
-    application.dragAndDrop.onLeaveWindow({ paths: [SERVER_FILE], mode: "copy" });
+    application.dragAndDrop.onLeaveWindow({ paths: [SERVER_FILE], label: "a.txt", mode: "copy" });
 
     expect(callsTo("start_native_drag")).toEqual([]);
   });

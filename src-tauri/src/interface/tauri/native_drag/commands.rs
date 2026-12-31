@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use super::dtos::{NativeDragErrorDto, NativeDragFinishedDto, NativeDragModeDto};
+use super::dtos::{
+    NativeDragErrorDto, NativeDragFinishedDto, NativeDragKeysDto, NativeDragModeDto,
+};
 use crate::domains::native_drag::application::StartNativeDragUseCase;
 use crate::domains::native_drag::domain::{NativeDragError, NativeDragRequest};
 use crate::interface::tauri::locations::all_local_paths;
 
 pub const NATIVE_DRAG_FINISHED_EVENT: &str = "native-drag-finished";
+pub const NATIVE_DRAG_KEYS_EVENT: &str = "native-drag-keys";
 
 #[tauri::command]
 pub async fn start_native_drag(
@@ -24,6 +27,7 @@ pub async fn start_native_drag(
         mode: mode.into(),
     };
 
+    let keys_app = app.clone();
     // The use case waits for the main thread, so it must not run on it.
     tauri::async_runtime::spawn_blocking(move || {
         use_case.execute(
@@ -33,6 +37,9 @@ pub async fn start_native_drag(
                     NATIVE_DRAG_FINISHED_EVENT,
                     NativeDragFinishedDto::from(outcome),
                 );
+            }),
+            Box::new(move |keys| {
+                let _ = keys_app.emit(NATIVE_DRAG_KEYS_EVENT, NativeDragKeysDto::from(keys));
             }),
         )
     })

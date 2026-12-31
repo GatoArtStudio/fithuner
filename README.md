@@ -95,6 +95,7 @@ pnpm tauri dev
 - Inside Fithuner, drag files onto a folder, a tab, the sidebar, a breadcrumb or the other pane. They move; hold `Ctrl` to copy.
 - Drop on a tab to use the folder it shows, or hold the files over it for a moment to open it and drop in one of its folders.
 - Keep dragging past the edge of the window to hand the files to the system: you can drop them on a browser, a chat, an editor or another file manager. By default the other application receives a copy, and holding `Shift` offers a move.
+- On Linux, touching the edge of the window is enough, so a dock or panel drawn over Fithuner opens to receive the files.
 - Files dropped into Fithuner from other applications are copied into the folder under the pointer, or into the current folder.
 - Dropping into another application is up to that application, so the result depends on it. If dragging out does not start, a message says so.
 
@@ -131,6 +132,9 @@ pnpm tauri dev
 - Undo never overwrites or deletes anything for good: if the name is taken, the file changed in the meantime or it cannot be restored, you get a message and the file stays as it is. Pasting over an existing file with "replace" cannot be undone.
 - Restoring from the trash works on Linux and Windows; macOS cannot restore items yet. Moving an item back to a folder on another drive is not supported.
 - The last 50 operations are kept while the app is open.
+
+## Opening from other applications
+`fithuner <path>` and "Show in folder" of other applications open the folder in the running window. On Linux, Fithuner takes these requests once it is the default folder application. See [Opening from other applications](doc/open-from-apps.md).
 
 ## Live folder updates
 - Folders that are open in any tab update by themselves when files are created, renamed or deleted by other programs, keeping your selection. Turn it off in Settings > General ("Update folders automatically").

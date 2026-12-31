@@ -1,6 +1,7 @@
 import { selectTabLocation, tauriDirectoryGateway } from "../directory-browsing";
 import { undoActionFromOperation, undoActionFromTransfer } from "./undo-actions";
 import { bindFolderWatching } from "./bind-folder-watching";
+import { bindOpenRequests } from "./bind-open-requests";
 import { startWorkspacePersistence } from "./bind-workspace-persistence";
 import { buildPaletteItems } from "./palette-sources";
 import { createBrowsingSessionFactory, type BrowsingSession } from "./browsing-session";
@@ -27,6 +28,7 @@ import { createUpdatesStore, tauriUpdatesGateway } from "../app-updates";
 import { createCommandPaletteStore } from "../command-palette";
 import { tauriSearchGateway } from "../folder-search";
 import { tauriFolderWatchGateway } from "../folder-watching";
+import { tauriOpenRequestsGateway } from "../open-requests";
 import { tauriNativeDragGateway } from "../native-drag";
 import { createFileClipboardStore, tauriFileClipboardGateway } from "../file-clipboard";
 import { createFileOperationsStore, tauriFileOperationsGateway, withoutServerTrash } from "../file-operations";
@@ -38,8 +40,10 @@ import {
   tauriFileTransferGateway,
 } from "../file-transfer";
 import { createPlacesStore, tauriPlacesGateway } from "../navigation";
+import { restoreNextPointerDown } from "../shared/drag-and-drop/restore-next-pointer-down";
+import { createReturningDrag } from "../shared/drag-and-drop/returning-drag";
 import { createDragSessionStore } from "../shared/drag-and-drop/drag-session-store";
-import type { DragModifiers, DropRequest } from "../shared/drag-and-drop/DragAndDropContext";
+import type { DragModifiers, DropRequest, LeaveWindowRequest } from "../shared/drag-and-drop/DragAndDropContext";
 import { findDropTargetAt, findTabIdAt, isDropBlockedAt } from "../shared/drag-and-drop/drop-targets";
 import { createPreviewStore, tauriPreviewGateway } from "../file-preview";
 import { createSettingsStore, tauriSettingsGateway } from "../settings";
@@ -99,6 +103,12 @@ export function composeApplication() {
     workspaceStore,
     settingsStore,
     gateway: tauriFolderWatchGateway,
+  });
+  const openRequests = bindOpenRequests({
+    workspaceStore,
+    settingsStore,
+    gateway: tauriOpenRequestsGateway,
+    notifyError: (message) => toastStore.getState().push(message, "error"),
   });
   const activeSession = () => selectActiveSession(workspaceStore.getState());
   const openSearchStores = () => Object.values(workspaceStore.getState().sessions).map((session) => session.searchStore);
@@ -256,6 +266,8 @@ export function composeApplication() {
     notifyError,
   });
 
+  // Only there can the keys be read during a system drag, so elsewhere files that come back are copied.
+  const isLinux = navigator.userAgent.includes("Linux");
   const dragSessionStore = createDragSessionStore();
   const dragAndDrop = {
     store: dragSessionStore,
@@ -270,22 +282,34 @@ export function composeApplication() {
     /** Server files cannot be carried to other applications, so a drag of them stays inside Fithuner. */
     onOpenTab: openTab,
     canLeaveWindow: (paths: string[]) => !paths.some(isRemoteLocation),
-    onLeaveWindow: ({ paths, mode }: { paths: string[]; mode: "copy" | "move" }) => {
+    leavesAtWindowEdge: isLinux,
+    onLeaveWindow: ({ paths, label, mode }: LeaveWindowRequest) => {
       if (paths.some(isRemoteLocation)) return;
+      if (isLinux) returningDrag.begin({ paths, label });
       tauriNativeDragGateway.start(paths, mode).catch((failure: unknown) => {
+        returningDrag.end();
         const reason = typeof failure === "object" && failure !== null && "message" in failure ? String(failure.message) : null;
         toastStore.getState().push(reason ?? "Could not drag the files out of Fithuner", "error");
       });
     },
   };
+  const returningDrag = createReturningDrag(dragAndDrop);
 
   async function connectBackendEvents() {
     const unsubscribes = await Promise.all([
       tauriFileTransferGateway.subscribeToTransfers(fileTransferStore.getState().handleEvent),
-      tauriFileTransferGateway.subscribeToExternalDrags(fileTransferStore.getState().handleExternalDrag),
+      tauriFileTransferGateway.subscribeToExternalDrags((event) => {
+        if (!returningDrag.handle(event)) fileTransferStore.getState().handleExternalDrag(event);
+      }),
       tauriUpdatesGateway.subscribeToDownload(updatesStore.getState().handleDownloadEvent),
       tauriFolderWatchGateway.subscribe(folderWatching.handleFolderChanged),
-      tauriNativeDragGateway.subscribeToFinished(() => void refreshAfterChange()),
+      tauriNativeDragGateway.subscribeToKeys(returningDrag.setModifiers),
+      tauriNativeDragGateway.subscribeToFinished(() => {
+        returningDrag.end();
+        restoreNextPointerDown();
+        void refreshAfterChange();
+      }),
+      tauriOpenRequestsGateway.subscribe(() => void openRequests.takeWaiting()),
       tauriSearchGateway.subscribe((event) => {
         for (const session of Object.values(workspaceStore.getState().sessions)) {
           session.searchStore.getState().handleEvent(event);
@@ -369,6 +393,7 @@ export function composeApplication() {
     fileClipboardStore,
     dragAndDrop,
     connectBackendEvents,
+    takeOpenRequests: openRequests.start,
     startWorkspacePersistence: () =>
       startWorkspacePersistence({
         workspaceStore,
