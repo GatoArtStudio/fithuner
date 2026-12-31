@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   TransferConflict,
   TransferFinished,
@@ -420,5 +420,77 @@ describe("a transfer made to open a file", () => {
     expect(started).toBe(false);
     expect(notify).toHaveBeenCalledWith("Could not start the transfer", "error");
     expect(onFinished).not.toHaveBeenCalled();
+  });
+});
+
+describe("an external drag held over a tab", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function setupTabs(folderOf: () => string = () => "/tab-folder") {
+    const openTab = vi.fn();
+    const store = createFileTransferStore({
+      gateway: {
+        startTransfer: vi.fn().mockResolvedValue("t1"),
+        cancelTransfer: vi.fn().mockResolvedValue(undefined),
+        resolveConflict: vi.fn().mockResolvedValue(undefined),
+        subscribeToTransfers: vi.fn(),
+        subscribeToExternalDrags: vi.fn(),
+      },
+      refreshDirectory: vi.fn().mockResolvedValue(undefined),
+      resolveDropTargetAt: (x) => (x < 100 ? folderOf() : null),
+      currentDirectoryPath: () => "/current",
+      resolveTabIdAt: (x) => (x < 100 ? "tab-2" : null),
+      openTab,
+      notify: vi.fn(),
+      now: () => 1000,
+    });
+    return { store, openTab };
+  }
+
+  it("opens the inactive tab after 600 ms", () => {
+    const { store, openTab } = setupTabs();
+
+    store.getState().handleExternalDrag({ type: "over", position: { x: 10, y: 10 } });
+    vi.advanceTimersByTime(600);
+
+    expect(openTab).toHaveBeenCalledWith("tab-2");
+  });
+
+  it("evaluates the target again after the tab opened, so the drop goes where the highlight shows", () => {
+    let folder = "/tab-folder";
+    const { store } = setupTabs(() => folder);
+    store.getState().handleExternalDrag({ type: "over", position: { x: 10, y: 10 } });
+    expect(store.getState().externalDropTarget).toBe("/tab-folder");
+
+    folder = "/opened-folder";
+    vi.advanceTimersByTime(601);
+
+    expect(store.getState().externalDropTarget).toBe("/opened-folder");
+  });
+
+  it("does not open anything over an area that is blocked, or with no tab under the pointer", () => {
+    const { store, openTab } = setupTabs();
+
+    store.getState().handleExternalDrag({ type: "over", position: { x: 500, y: 10 } });
+    vi.advanceTimersByTime(2000);
+
+    expect(openTab).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hover when the drag leaves the window or drops", () => {
+    const { store, openTab } = setupTabs();
+
+    store.getState().handleExternalDrag({ type: "over", position: { x: 10, y: 10 } });
+    vi.advanceTimersByTime(300);
+    store.getState().handleExternalDrag({ type: "leave" });
+    vi.advanceTimersByTime(2000);
+
+    store.getState().handleExternalDrag({ type: "over", position: { x: 10, y: 10 } });
+    vi.advanceTimersByTime(300);
+    store.getState().handleExternalDrag({ type: "drop", paths: ["/outside/a.txt"], position: { x: 10, y: 10 } });
+    vi.advanceTimersByTime(2000);
+
+    expect(openTab).not.toHaveBeenCalled();
   });
 });

@@ -33,6 +33,8 @@ export interface DragAndDropConfig {
   canLeaveWindow?: (paths: string[]) => boolean;
   /** Called once when a drag leaves the window, so the system can carry it to other applications. */
   onLeaveWindow?: (request: LeaveWindowRequest) => void;
+  /** Opens a tab that a drag has been held over for a while. */
+  onOpenTab?: (tabId: string) => void;
 }
 
 const DragAndDropContext = createContext<DragAndDropConfig | null>(null);

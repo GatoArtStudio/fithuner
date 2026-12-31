@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import { useDragAndDropConfig, type DragMode, type DragModifiers } from "./DragAndDropContext";
 import { blockSelection } from "./block-selection";
-import { findDropTargetAt, highlightDropTarget } from "./drop-targets";
+import { findDropTargetAt, findTabIdAt, highlightDropTarget } from "./drop-targets";
+import { createHoverOpenTimer } from "./hover-open-timer";
 import { isOutsideWindow } from "./window-bounds";
 
 const DRAG_START_DISTANCE_PX = 5;
@@ -9,6 +10,11 @@ const DRAG_START_DISTANCE_PX = 5;
 export interface DragPayload {
   paths: string[];
   label: string;
+}
+
+interface Position {
+  x: number;
+  y: number;
 }
 
 export interface DragStartEvent {
@@ -22,7 +28,7 @@ function modifiersOf(event: MouseEvent | PointerEvent): DragModifiers {
 }
 
 export function useDragSource() {
-  const { store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow } = useDragAndDropConfig();
+  const { store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab } = useDragAndDropConfig();
 
   return useCallback(
     (startEvent: DragStartEvent, payload: DragPayload) => {
@@ -32,15 +38,25 @@ export function useDragSource() {
       let hoverPath: string | null = null;
       let mode: DragMode = "move";
       let lastModifiers: DragModifiers = { copyKey: false, moveKey: false };
+      let lastPosition: Position = { x: startEvent.clientX, y: startEvent.clientY };
       const releaseSelection = blockSelection();
       const canStartSystemDrag = onLeaveWindow !== undefined && (canLeaveWindow?.(payload.paths) ?? true);
+      const tabOpening = createHoverOpenTimer({
+        open: (tabId) => onOpenTab?.(tabId),
+        reevaluate: () => {
+          evaluateHover(lastPosition, lastModifiers);
+          store.getState().update({ hoverPath, mode });
+        },
+      });
 
-      function resolveHover(event: PointerEvent) {
-        lastModifiers = modifiersOf(event);
-        const candidate = findDropTargetAt(event.clientX, event.clientY);
+      function evaluateHover(position: Position, modifiers: DragModifiers) {
+        lastPosition = position;
+        lastModifiers = modifiers;
+        const candidate = findDropTargetAt(position.x, position.y);
         hoverPath = candidate !== null && canDrop(payload.paths, candidate) ? candidate : null;
-        if (hoverPath !== null) mode = modeFor(payload.paths, hoverPath, lastModifiers);
+        if (hoverPath !== null) mode = modeFor(payload.paths, hoverPath, modifiers);
         highlightDropTarget(hoverPath);
+        tabOpening.hover(hoverPath === null ? null : findTabIdAt(position.x, position.y));
       }
 
       function leaveWindow(modifiers: DragModifiers) {
@@ -71,7 +87,7 @@ export function useDragSource() {
           leaveWindow(modifiersOf(event));
           return;
         }
-        resolveHover(event);
+        evaluateHover({ x: event.clientX, y: event.clientY }, modifiersOf(event));
         store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, mode });
       }
 
@@ -83,6 +99,7 @@ export function useDragSource() {
         window.removeEventListener("blur", handleCancel);
         document.documentElement.removeEventListener("mouseleave", handleDocumentLeave);
         releaseSelection();
+        tabOpening.cancel();
         if (!isDragging) return;
 
         const dropTarget = hoverPath;
@@ -119,7 +136,7 @@ export function useDragSource() {
       window.addEventListener("blur", handleCancel);
       document.documentElement.addEventListener("mouseleave", handleDocumentLeave);
     },
-    [store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow],
+    [store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab],
   );
 }
 

@@ -10,11 +10,15 @@ import styles from "./TabBar.module.css";
 const DRAG_THRESHOLD_PX = 5;
 const PANE_ATTRIBUTE = "data-tab-bar-pane";
 
+/** The folder each tab offers as a drop target, or null for a tab that accepts no drops. */
+export type TabDropPaths = Readonly<Record<string, string | null>>;
+
 interface TabBarProps {
   paneId: string;
   renderTitle: (tab: Tab) => ReactNode;
   isActivePane?: boolean;
   trailing?: ReactNode;
+  dropPaths?: TabDropPaths;
 }
 
 interface TabDrag {
@@ -34,7 +38,7 @@ function paneUnderPointer(x: number, y: number): string | null {
   return element?.closest(`[${PANE_ATTRIBUTE}]`)?.getAttribute(PANE_ATTRIBUTE) ?? null;
 }
 
-export function TabBar({ paneId, renderTitle, isActivePane = true, trailing }: TabBarProps) {
+export function TabBar({ paneId, renderTitle, isActivePane = true, trailing, dropPaths }: TabBarProps) {
   const pane = useWorkspace((state) => findPane(state.workspace, paneId));
   const isSplit = useWorkspace((state) => state.workspace.panes.length > 1);
   const activateTab = useWorkspace((state) => state.activateTab);
@@ -121,6 +125,8 @@ export function TabBar({ paneId, renderTitle, isActivePane = true, trailing }: T
             tabIndex={0}
             className={styles.tab}
             data-tab-id={tab.id}
+            data-drop-path={dropPaths?.[tab.id] ?? undefined}
+            data-drop-blocked={dropPaths?.[tab.id] === null ? "true" : undefined}
             data-dragging={tab.id === draggingTabId}
             aria-selected={tab.id === pane.activeTabId}
             onClick={() => activateTab(tab.id)}

@@ -11,6 +11,7 @@ export type {
   WorkspaceStore,
 } from "./application/stores/workspace-store";
 export { TabBar } from "./presentation/components/TabBar";
+export type { TabDropPaths } from "./presentation/components/TabBar";
 export { WorkspaceProvider, useWorkspace } from "./presentation/context/WorkspaceContext";
 export { useWorkspaceShortcuts } from "./presentation/hooks/useWorkspaceShortcuts";
 export { SplitDivider } from "./presentation/components/SplitDivider";
