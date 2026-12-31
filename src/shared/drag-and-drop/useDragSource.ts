@@ -1,8 +1,10 @@
 import { useCallback } from "react";
 import { useDragAndDropConfig, type DragMode, type DragModifiers } from "./DragAndDropContext";
 import { blockSelection } from "./block-selection";
+import { modifiersAfterKey, modifiersOf } from "./drag-modifiers";
 import { findDropTargetAt, findTabIdAt, highlightDropTarget } from "./drop-targets";
 import { createHoverOpenTimer } from "./hover-open-timer";
+import { suppressNextClick } from "./suppress-next-click";
 import { isOutsideWindow } from "./window-bounds";
 
 const DRAG_START_DISTANCE_PX = 5;
@@ -23,10 +25,6 @@ export interface DragStartEvent {
   clientY: number;
 }
 
-function modifiersOf(event: MouseEvent | PointerEvent): DragModifiers {
-  return { copyKey: event.ctrlKey || event.metaKey, moveKey: event.shiftKey };
-}
-
 export function useDragSource() {
   const { store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab } = useDragAndDropConfig();
 
@@ -43,10 +41,7 @@ export function useDragSource() {
       const canStartSystemDrag = onLeaveWindow !== undefined && (canLeaveWindow?.(payload.paths) ?? true);
       const tabOpening = createHoverOpenTimer({
         open: (tabId) => onOpenTab?.(tabId),
-        reevaluate: () => {
-          evaluateHover(lastPosition, lastModifiers);
-          store.getState().update({ hoverPath, mode });
-        },
+        reevaluate: () => showHoverWith(lastModifiers),
       });
 
       function evaluateHover(position: Position, modifiers: DragModifiers) {
@@ -57,6 +52,12 @@ export function useDragSource() {
         if (hoverPath !== null) mode = modeFor(payload.paths, hoverPath, modifiers);
         highlightDropTarget(hoverPath);
         tabOpening.hover(hoverPath === null ? null : findTabIdAt(position.x, position.y));
+      }
+
+      /** Shows the action again without a pointer move: the tab under it opened, or a modifier key changed. */
+      function showHoverWith(modifiers: DragModifiers) {
+        evaluateHover(lastPosition, modifiers);
+        store.getState().update({ hoverPath, mode });
       }
 
       function leaveWindow(modifiers: DragModifiers) {
@@ -96,6 +97,7 @@ export function useDragSource() {
         window.removeEventListener("pointerup", handlePointerUp);
         window.removeEventListener("pointercancel", handleCancel);
         window.removeEventListener("keydown", handleKeyDown, true);
+        window.removeEventListener("keyup", handleModifierKey, true);
         window.removeEventListener("blur", handleCancel);
         document.documentElement.removeEventListener("mouseleave", handleDocumentLeave);
         releaseSelection();
@@ -123,7 +125,13 @@ export function useDragSource() {
         finish(false);
       }
 
+      function handleModifierKey(event: KeyboardEvent) {
+        const modifiers = modifiersAfterKey(event);
+        if (isDragging && modifiers !== null && !event.repeat) showHoverWith(modifiers);
+      }
+
       function handleKeyDown(event: KeyboardEvent) {
+        handleModifierKey(event);
         if (event.key !== "Escape") return;
         event.stopPropagation();
         finish(false);
@@ -133,15 +141,10 @@ export function useDragSource() {
       window.addEventListener("pointerup", handlePointerUp);
       window.addEventListener("pointercancel", handleCancel);
       window.addEventListener("keydown", handleKeyDown, true);
+      window.addEventListener("keyup", handleModifierKey, true);
       window.addEventListener("blur", handleCancel);
       document.documentElement.addEventListener("mouseleave", handleDocumentLeave);
     },
     [store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab],
   );
-}
-
-function suppressNextClick() {
-  const swallow = (event: MouseEvent) => event.stopPropagation();
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", swallow, true), 0);
 }
