@@ -30,6 +30,7 @@ function createSecondSession(startPath: string): BrowsingSession {
   void navigationStore.getState().navigateTo(startPath);
   return {
     id: `other-${startPath}`,
+    directoryGateway: { listDirectory: vi.fn() },
     directoryBrowsingStore,
     navigationStore,
     searchStore,
@@ -60,6 +61,10 @@ async function createStores() {
   const directory = {
     currentDirectoryPath: () => directoryBrowsingStore.getState().listing?.path ?? null,
     selectedPaths: () => directoryBrowsingStore.getState().selectedPaths,
+    cursorPath: () => {
+      const selected = directoryBrowsingStore.getState().selectedPaths;
+      return selected[selected.length - 1] ?? null;
+    },
     refresh: async () => {},
     selectEntry: () => {},
   };
@@ -69,6 +74,7 @@ async function createStores() {
   });
   const session: BrowsingSession = {
     id: "main",
+    directoryGateway: { listDirectory: vi.fn() },
     directoryBrowsingStore,
     navigationStore,
     searchStore,
@@ -128,9 +134,12 @@ async function createStores() {
         deleteEntriesPermanently: vi.fn(),
         moveEntries: vi.fn(),
         restoreEntries: vi.fn(),
+        prepareOpeningFolder: vi.fn(),
+        openDownloadedCopy: vi.fn(),
       },
       directory,
       notifyError: vi.fn(),
+      openServerFile: vi.fn(),
     }),
     fileClipboardStore: createFileClipboardStore({
       gateway: { placeFiles: vi.fn(), readFiles: vi.fn(), clearCutMarker: vi.fn() },
@@ -161,7 +170,7 @@ async function createStores() {
 }
 
 const titles = (items: { title: string }[]) => items.map((item) => item.title);
-const find = (items: { id: string; run: () => void }[], id: string) => items.find((item) => item.id === id);
+const find = <Item extends { id: string; run: () => void }>(items: Item[], id: string) => items.find((item) => item.id === id);
 
 describe("buildPaletteItems", () => {
   it("offers the commands that do not need a selection", async () => {
@@ -202,6 +211,66 @@ describe("buildPaletteItems", () => {
     expect(items).not.toContain("Move to trash");
     expect(items).not.toContain("New folder");
     expect(items).toContain("Open settings");
+  });
+
+  it("offers the file commands for the search selection, and not the folder's", async () => {
+    const stores = await createStores();
+    stores.searchStore.setState({ isOpen: true, selectedPaths: ["/home/ana/notes.txt"] });
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    expect(items).toEqual(expect.arrayContaining(["Rename", "Move to trash", "Delete permanently", "Copy", "Cut"]));
+    expect(items).not.toContain("New folder");
+    expect(items).not.toContain("Paste");
+    expect(items).not.toContain("Select all");
+  });
+
+  it("offers no file command for a search with nothing selected, whatever the folder holds", async () => {
+    const stores = await createStores();
+    stores.directoryBrowsingStore.getState().selectOnly("/home/ana/a.txt");
+    stores.searchStore.setState({ isOpen: true, selectedPaths: [] });
+
+    const items = titles(buildPaletteItems(stores, ""));
+
+    expect(items).not.toContain("Rename");
+    expect(items).not.toContain("Copy");
+  });
+
+  it("shows the Ctrl+H shortcut on the hidden files command", async () => {
+    const stores = await createStores();
+
+    expect(find(buildPaletteItems(stores, ""), "command:hidden")?.shortcut).toBe("Ctrl+H");
+  });
+
+  it("offers select all and invert only when the folder has visible entries", async () => {
+    const stores = await createStores();
+    expect(titles(buildPaletteItems(stores, ""))).not.toContain("Select all");
+
+    stores.directoryBrowsingStore.setState({
+      listing: {
+        path: "/home/ana",
+        parentPath: null,
+        entries: [{ name: "a.txt", path: "/home/ana/a.txt", kind: "file", isSymlink: false, isHidden: false, sizeInBytes: 1, modifiedAtMillis: null }],
+      },
+    });
+    const items = buildPaletteItems(stores, "");
+
+    expect(find(items, "command:select-all")?.shortcut).toBe("Ctrl+A");
+    expect(find(items, "command:invert-selection")?.shortcut).toBe("Ctrl+Shift+A");
+  });
+
+  it("runs select all and invert over the visible entries", async () => {
+    const stores = await createStores();
+    const entry = (name: string, isHidden: boolean) => ({ name, path: `/home/ana/${name}`, kind: "file" as const, isSymlink: false, isHidden, sizeInBytes: 1, modifiedAtMillis: null });
+    stores.directoryBrowsingStore.setState({
+      listing: { path: "/home/ana", parentPath: null, entries: [entry("a.txt", false), entry(".env", true), entry("b.txt", false)] },
+    });
+
+    find(buildPaletteItems(stores, ""), "command:select-all")?.run();
+    expect(stores.directoryBrowsingStore.getState().selectedPaths).toEqual(["/home/ana/a.txt", "/home/ana/b.txt"]);
+
+    find(buildPaletteItems(stores, ""), "command:invert-selection")?.run();
+    expect(stores.directoryBrowsingStore.getState().selectedPaths).toEqual([]);
   });
 
   it("names the hidden files command after what it will do", async () => {
@@ -461,6 +530,8 @@ describe("buildPaletteItems while the trash is shown", () => {
     "Pin this folder to the sidebar",
     "Copy to the other pane",
     "Move to the other pane",
+    "Select all",
+    "Invert selection",
   ];
 
   it("hides every command that depends on the hidden folder or its selection", async () => {

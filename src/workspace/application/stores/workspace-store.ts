@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { Pane } from "../../domain/entities/pane";
 import type { Workspace } from "../../domain/entities/workspace";
 import type { WorkspaceLayout } from "../../domain/entities/workspace-layout";
+import type { PaneSide } from "../../domain/services/workspace-operations";
 import { clampSplitRatio } from "../../domain/services/workspace-layout";
 import {
   activatePane,
@@ -15,6 +16,7 @@ import {
   moveTabToPane,
   reorderTab,
   setSplitRatio,
+  splitWithTab,
   splitWorkspace,
   unsplitWorkspace,
 } from "../../domain/services/workspace-operations";
@@ -42,9 +44,10 @@ export interface WorkspaceState<Session extends WorkspaceSession> {
   activatePane: (paneId: string) => void;
   cycleTab: (step: 1 | -1) => void;
   activateTabAtPosition: (position: number) => void;
-  reorderTab: (tabId: string, toIndex: number) => void;
   moveTabToPane: (tabId: string, paneId: string) => void;
   moveTabToOtherPane: (tabId: string) => void;
+  moveTabToSide: (tabId: string, side: PaneSide) => void;
+  placeTab: (tabId: string, paneId: string, index: number) => void;
   toggleSplit: () => void;
   switchPane: () => void;
   setSplitRatio: (ratio: number) => void;
@@ -128,7 +131,6 @@ export function createWorkspaceStore<Session extends WorkspaceSession>({
       activatePane: (paneId) => apply(activatePane(get().workspace, paneId)),
       cycleTab: (step) => apply(cycleTab(get().workspace, step)),
       activateTabAtPosition: (position) => apply(activateTabAtPosition(get().workspace, position)),
-      reorderTab: (tabId, toIndex) => apply(reorderTab(get().workspace, tabId, toIndex)),
       moveTabToPane: (tabId, paneId) => apply(moveTabToPane(get().workspace, tabId, paneId)),
       moveTabToOtherPane: (tabId) => {
         const { workspace } = get();
@@ -136,6 +138,27 @@ export function createWorkspaceStore<Session extends WorkspaceSession>({
         if (!location) return;
         const target = otherPaneOf(workspace, location.pane.id);
         if (target) apply(moveTabToPane(workspace, tabId, target.id));
+      },
+
+      moveTabToSide: (tabId, side) => {
+        const { workspace } = get();
+        if (!isSplit(workspace)) {
+          apply(splitWithTab(workspace, generateId("pane"), tabId, side));
+          return;
+        }
+        const target = side === "left" ? workspace.panes[0] : workspace.panes[1];
+        if (findTab(workspace, tabId)?.pane.id !== target.id) apply(moveTabToPane(workspace, tabId, target.id));
+      },
+
+      placeTab: (tabId, paneId, index) => {
+        const { workspace } = get();
+        const location = findTab(workspace, tabId);
+        if (!location) return;
+        const next =
+          location.pane.id === paneId
+            ? activateTab(reorderTab(workspace, tabId, index), tabId)
+            : moveTabToPane(workspace, tabId, paneId, index);
+        apply(next);
       },
 
       toggleSplit: () => {

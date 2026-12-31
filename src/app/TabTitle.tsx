@@ -1,5 +1,7 @@
 import { useStore } from "zustand";
-import { fileNameOf } from "../file-operations";
+import { selectTabLocation } from "../directory-browsing";
+import { connectionNameOf, useRemoteConnections } from "../remote-connections";
+import { connectionIdOf, nameOf, serverPathOf } from "../shared/locations";
 import { useWorkspace } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
 
@@ -9,10 +11,13 @@ interface TabTitleProps {
 
 export function TabTitle({ sessionId }: TabTitleProps) {
   const session = useWorkspace<BrowsingSession, BrowsingSession | undefined>((state) => state.sessions[sessionId]);
-  const path = useStore(session!.directoryBrowsingStore, (state) => state.listing?.path ?? null);
+  const location = useStore(session!.directoryBrowsingStore, selectTabLocation);
   const isTrashOpen = useStore(session!.trashViewStore, (state) => state.isOpen);
+  const connections = useRemoteConnections((state) => state.connections);
 
   if (isTrashOpen) return "Trash";
-  if (path === null) return "Loading…";
-  return fileNameOf(path) || path;
+  if (location === null) return "Loading…";
+  const connectionId = connectionIdOf(location);
+  if (connectionId !== null && serverPathOf(location) === "/") return connectionNameOf(connections, connectionId);
+  return nameOf(location) || location;
 }

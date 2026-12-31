@@ -4,16 +4,17 @@ use std::path::Path;
 
 use crate::domains::file_operations::application::EntryWriterPort;
 use crate::domains::file_operations::domain::FileOperationError;
+use crate::domains::shared_kernel::location::{Location, REMOTE_NOT_AVAILABLE_MESSAGE};
 
 pub struct StdEntryWriter;
 
 impl EntryWriterPort for StdEntryWriter {
-    fn entry_exists(&self, path: &Path) -> bool {
-        fs::symlink_metadata(path).is_ok()
+    fn entry_exists(&self, location: &Location) -> Result<bool, FileOperationError> {
+        Ok(fs::symlink_metadata(local_path(location)?).is_ok())
     }
 
-    fn list_entry_names(&self, directory: &Path) -> Result<Vec<String>, FileOperationError> {
-        let names = fs::read_dir(directory)
+    fn list_entry_names(&self, directory: &Location) -> Result<Vec<String>, FileOperationError> {
+        let names = fs::read_dir(local_path(directory)?)
             .map_err(map_io_error)?
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -21,24 +22,25 @@ impl EntryWriterPort for StdEntryWriter {
         Ok(names)
     }
 
-    fn create_file(&self, path: &Path) -> Result<(), FileOperationError> {
+    fn create_file(&self, location: &Location) -> Result<(), FileOperationError> {
         OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(path)
+            .open(local_path(location)?)
             .map(drop)
             .map_err(map_io_error)
     }
 
-    fn create_directory(&self, path: &Path) -> Result<(), FileOperationError> {
-        fs::create_dir(path).map_err(map_io_error)
+    fn create_directory(&self, location: &Location) -> Result<(), FileOperationError> {
+        fs::create_dir(local_path(location)?).map_err(map_io_error)
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FileOperationError> {
-        fs::rename(from, to).map_err(map_io_error)
+    fn rename(&self, from: &Location, to: &Location) -> Result<(), FileOperationError> {
+        fs::rename(local_path(from)?, local_path(to)?).map_err(map_io_error)
     }
 
-    fn delete_permanently(&self, path: &Path) -> Result<(), FileOperationError> {
+    fn delete_permanently(&self, location: &Location) -> Result<(), FileOperationError> {
+        let path = local_path(location)?;
         let metadata = fs::symlink_metadata(path).map_err(map_io_error)?;
         let result = if metadata.is_dir() {
             fs::remove_dir_all(path)
@@ -47,6 +49,12 @@ impl EntryWriterPort for StdEntryWriter {
         };
         result.map_err(map_io_error)
     }
+}
+
+fn local_path(location: &Location) -> Result<&Path, FileOperationError> {
+    location
+        .as_local()
+        .ok_or_else(|| FileOperationError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned()))
 }
 
 fn map_io_error(error: io::Error) -> FileOperationError {
@@ -65,13 +73,17 @@ fn map_io_error(error: io::Error) -> FileOperationError {
 mod tests {
     use super::*;
 
+    fn local(path: &Path) -> Location {
+        Location::from(path.to_path_buf())
+    }
+
     #[test]
     fn creates_a_file_and_refuses_to_overwrite_it() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("note.txt");
 
-        StdEntryWriter.create_file(&path).unwrap();
-        let error = StdEntryWriter.create_file(&path).unwrap_err();
+        StdEntryWriter.create_file(&local(&path)).unwrap();
+        let error = StdEntryWriter.create_file(&local(&path)).unwrap_err();
 
         assert!(path.is_file());
         assert_eq!(error, FileOperationError::AlreadyExists);
@@ -82,7 +94,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("folder");
 
-        StdEntryWriter.create_directory(&path).unwrap();
+        StdEntryWriter.create_directory(&local(&path)).unwrap();
 
         assert!(path.is_dir());
     }
@@ -94,7 +106,9 @@ mod tests {
         let renamed = directory.path().join("b.txt");
         fs::write(&original, "content").unwrap();
 
-        StdEntryWriter.rename(&original, &renamed).unwrap();
+        StdEntryWriter
+            .rename(&local(&original), &local(&renamed))
+            .unwrap();
 
         assert!(!original.exists());
         assert_eq!(fs::read_to_string(renamed).unwrap(), "content");
@@ -109,8 +123,8 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("inner.txt"), "").unwrap();
 
-        StdEntryWriter.delete_permanently(&file).unwrap();
-        StdEntryWriter.delete_permanently(&folder).unwrap();
+        StdEntryWriter.delete_permanently(&local(&file)).unwrap();
+        StdEntryWriter.delete_permanently(&local(&folder)).unwrap();
 
         assert!(!file.exists() && !folder.exists());
     }
@@ -120,7 +134,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
 
         let error = StdEntryWriter
-            .delete_permanently(&directory.path().join("missing"))
+            .delete_permanently(&local(&directory.path().join("missing")))
             .unwrap_err();
 
         assert_eq!(error, FileOperationError::NotFound);
@@ -131,8 +145,29 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("a.txt"), "").unwrap();
 
-        let names = StdEntryWriter.list_entry_names(directory.path()).unwrap();
+        let names = StdEntryWriter
+            .list_entry_names(&local(directory.path()))
+            .unwrap();
 
         assert_eq!(names, vec!["a.txt".to_string()]);
+    }
+
+    #[test]
+    fn remote_entries_are_not_available_yet() {
+        let remote = Location::parse("remote://nas/home/note.txt").unwrap();
+        let not_available = FileOperationError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned());
+
+        assert_eq!(
+            StdEntryWriter.entry_exists(&remote).unwrap_err(),
+            not_available
+        );
+        assert_eq!(
+            StdEntryWriter.create_file(&remote).unwrap_err(),
+            not_available
+        );
+        assert_eq!(
+            StdEntryWriter.delete_permanently(&remote).unwrap_err(),
+            not_available
+        );
     }
 }

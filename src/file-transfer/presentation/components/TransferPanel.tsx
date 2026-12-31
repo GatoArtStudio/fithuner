@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import type { ActiveTransfer } from "../../application/stores/file-transfer-store";
 import { estimateRemainingSeconds, formatDuration, transferPercent } from "../../domain/services/estimate-remaining-time";
-import { fileNameOf } from "../../../file-operations";
+import { nameOf } from "../../../shared/locations";
 import { useFileTransfer } from "../context/FileTransferContext";
 import styles from "./TransferPanel.module.css";
 
 function describeTransfer(transfer: ActiveTransfer): string {
   const verb = transfer.mode === "copy" ? "Copying" : "Moving";
   const items = transfer.itemCount === 1 ? "1 item" : `${transfer.itemCount} items`;
-  return `${verb} ${items} to ${fileNameOf(transfer.destinationDirectory)}`;
+  return `${verb} ${items} to ${transfer.destinationLabel}`;
 }
 
 function TransferRow({ transfer, nowMillis }: { transfer: ActiveTransfer; nowMillis: number }) {
@@ -46,7 +46,7 @@ function TransferRow({ transfer, nowMillis }: { transfer: ActiveTransfer; nowMil
         <div className={styles.fill} style={{ width: `${percent}%` }} />
       </div>
       <div className={styles.details}>
-        <span className={styles.currentFile}>{progress ? fileNameOf(progress.currentPath) : "Preparing…"}</span>
+        <span className={styles.currentFile}>{progress ? nameOf(progress.currentPath) : "Preparing…"}</span>
         <span>
           {percent}%
           {remainingSeconds !== null && ` (${formatDuration(remainingSeconds)} left)`}

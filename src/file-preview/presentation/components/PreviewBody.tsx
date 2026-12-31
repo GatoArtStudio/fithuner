@@ -1,8 +1,10 @@
 import { lazy, Suspense } from "react";
 import { formatFileSize } from "../../../directory-browsing";
+import { isRemoteLocation } from "../../../shared/locations";
 import { useSettings } from "../../../settings";
 import type { PreviewDecision, PreviewKind, PreviewTarget } from "../../domain/entities/preview";
 import { decidePreview } from "../../domain/services/decide-preview";
+import { decideServerPreview, type ServerPreviewDecision } from "../../domain/services/decide-server-preview";
 import { usePreview } from "../context/PreviewContext";
 import { CsvPreview } from "./providers/CsvPreview";
 import { FolderPreview } from "./providers/FolderPreview";
@@ -11,6 +13,7 @@ import { JsonPreview } from "./providers/JsonPreview";
 import { MediaPreview } from "./providers/MediaPreview";
 import type { PreviewVariant, ProviderProps } from "./providers/ProviderProps";
 import { TextPreview } from "./providers/TextPreview";
+import { ServerImagePreview } from "./providers/ServerImagePreview";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
 import { PreviewAction, PreviewLoading, PreviewMessage } from "./PreviewStates";
 
@@ -74,10 +77,64 @@ function renderProvider(kind: PreviewKind, props: ProviderProps) {
   }
 }
 
-export function PreviewBody({ target, variant, onOpenExternally }: PreviewBodyProps) {
+/** A file on a server: text and images are downloaded for the preview, the rest is only named and can be opened. */
+function renderServerPreview(
+  decision: ServerPreviewDecision,
+  { target, variant, onOpenExternally }: PreviewBodyProps,
+) {
+  const openAction = <PreviewAction label="Open" onClick={() => onOpenExternally(target.path)} />;
+
+  switch (decision.type) {
+    case "folder":
+      return null;
+    case "details":
+      return (
+        <PreviewMessage
+          title={`No preview for ${KIND_LABELS[decision.kind]} on a server`}
+          detail="Opening downloads a copy to this computer."
+        />
+      );
+    case "disabled":
+      return (
+        <PreviewMessage
+          title={`Preview is turned off for ${KIND_LABELS[decision.kind]}`}
+          detail="You can turn it on in Settings > Preview."
+          actions={openAction}
+        />
+      );
+    case "too-large":
+      return (
+        <PreviewMessage
+          title="This image is too large to preview"
+          detail={`Images over ${formatFileSize(decision.limitBytes)} are not downloaded for a preview on a server.`}
+          actions={openAction}
+        />
+      );
+    case "render":
+      return (
+        <PreviewErrorBoundary
+          key={target.path}
+          fallback={<PreviewMessage title="This preview could not be displayed" actions={openAction} />}
+        >
+          {decision.kind === "image" ? (
+            <ServerImagePreview target={target} variant={variant} onOpenExternally={onOpenExternally} />
+          ) : (
+            renderProvider(decision.kind, { target, variant, onOpenExternally })
+          )}
+        </PreviewErrorBoundary>
+      );
+  }
+}
+
+export function PreviewBody(props: PreviewBodyProps) {
+  const { target, variant, onOpenExternally } = props;
   const previewSettings = useSettings((state) => state.settings.preview);
   const forcedPaths = usePreview((state) => state.forcedPaths);
   const forcePreview = usePreview((state) => state.forcePreview);
+
+  if (isRemoteLocation(target.path)) {
+    return renderServerPreview(decideServerPreview(target, previewSettings), props);
+  }
 
   const decision: PreviewDecision = decidePreview(target, previewSettings);
   const isForced =

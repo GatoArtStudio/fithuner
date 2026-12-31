@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::State;
@@ -7,6 +6,8 @@ use super::dtos::{ClipboardErrorDto, ClipboardFilesDto, ClipboardIntentDto};
 use crate::domains::file_clipboard::application::{
     ClearCutMarkerUseCase, PlaceFilesOnClipboardUseCase, ReadClipboardFilesUseCase,
 };
+use crate::domains::file_clipboard::domain::ClipboardError;
+use crate::interface::tauri::locations::all_local_paths;
 
 #[tauri::command]
 pub fn copy_files_to_clipboard(
@@ -14,12 +15,9 @@ pub fn copy_files_to_clipboard(
     paths: Vec<String>,
     intent: ClipboardIntentDto,
 ) -> Result<(), ClipboardErrorDto> {
-    use_case
-        .execute(
-            paths.into_iter().map(PathBuf::from).collect(),
-            intent.into(),
-        )
-        .map_err(Into::into)
+    let paths =
+        all_local_paths(&paths).map_err(|error| ClipboardError::Unavailable(error.to_string()))?;
+    use_case.execute(paths, intent.into()).map_err(Into::into)
 }
 
 #[tauri::command]

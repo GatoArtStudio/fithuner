@@ -1,6 +1,13 @@
 import { expandHome, isPathLike, type PaletteItem } from "../command-palette";
 import type { FileClipboardStore } from "../file-clipboard";
-import { fileNameOf, type FileOperationsStore } from "../file-operations";
+import type { FileOperationsStore } from "../file-operations";
+import { isRemoteLocation, isRemoteLocationOrNull, nameOf } from "../shared/locations";
+import {
+  selectHasVisibleEntries,
+  selectTabLocation,
+  selectVisibleEntries,
+  type DirectoryBrowsingStore,
+} from "../directory-browsing";
 import type { PreviewStore } from "../file-preview";
 import {
   isPinned,
@@ -27,6 +34,8 @@ export type PaletteSession = Pick<
 
 export interface PaletteStores {
   activeSession: () => PaletteSession;
+  /** The full path as a person reads it, such as "Production/var/www" for a server folder. */
+  describePath?: (location: string) => string;
   notify: (message: string) => void;
   placesStore: PlacesStore;
   fileOperationsStore: FileOperationsStore;
@@ -42,6 +51,11 @@ export interface PaletteStores {
 }
 
 const RECENT_FOLDERS_LIMIT = 10;
+
+function runOnVisiblePaths(store: DirectoryBrowsingStore, action: "selectAll" | "invertSelection") {
+  const state = store.getState();
+  state[action](selectVisibleEntries(state).map((entry) => entry.path));
+}
 
 function buildPinCommand(stores: PaletteStores, folderPath: string | undefined, pinnedFolders: string[]): PaletteItem | null {
   if (folderPath === undefined) return null;
@@ -63,7 +77,13 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
   const isSearchOpen = session.searchStore.getState().isOpen;
   const isTrashOpen = session.trashViewStore.getState().isOpen;
   const isFolderActive = !isSearchOpen && !isTrashOpen;
-  const hasSelection = directory.selectedPaths.length > 0 && isFolderActive;
+  /** Server folders have no trash and no preview or search, but files on them can be changed like any others. */
+  const isServerShown = isRemoteLocationOrNull(selectTabLocation(directory));
+  const canChangeFiles = isFolderActive;
+  const canSelectItems = canChangeFiles && selectHasVisibleEntries(directory);
+  /** While a search is open, the file commands act on the results, never on the folder underneath. */
+  const selectedCount = isTrashOpen ? 0 : isSearchOpen ? session.searchStore.getState().selectedPaths.length : directory.selectedPaths.length;
+  const hasSelection = selectedCount > 0;
   const { fileOperationsStore, fileClipboardStore, undoStore, trashStore } = stores;
   const trashEntries = trashStore.getState().entries;
   const isTrashListUnavailable = trashStore.getState().status === "error";
@@ -75,12 +95,12 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("new-folder", "New folder", () => void fileOperationsStore.getState().createEntry("directory"), {
       shortcut: "Ctrl+Shift+N",
       keywords: ["create", "directory", "mkdir"],
-      isAvailable: isFolderActive,
+      isAvailable: canChangeFiles,
     }),
     command("new-file", "New file", () => void fileOperationsStore.getState().createEntry("file"), {
       shortcut: "Ctrl+Alt+N",
       keywords: ["create", "touch"],
-      isAvailable: isFolderActive,
+      isAvailable: canChangeFiles,
     }),
     command("rename", "Rename", () => fileOperationsStore.getState().startRename(), {
       shortcut: "F2",
@@ -89,7 +109,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("trash", "Move to trash", () => void fileOperationsStore.getState().trashSelected(), {
       shortcut: "Delete",
       keywords: ["delete", "remove", "bin"],
-      isAvailable: hasSelection,
+      isAvailable: hasSelection && !isServerShown,
     }),
     command("delete", "Delete permanently", () => fileOperationsStore.getState().requestPermanentDelete(), {
       shortcut: "Shift+Delete",
@@ -107,7 +127,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     }),
     command("paste", "Paste", () => void fileClipboardStore.getState().paste(), {
       shortcut: "Ctrl+V",
-      isAvailable: isFolderActive,
+      isAvailable: canChangeFiles,
     }),
     command("undo", `Undo ${undoLabel}`, () => void undoStore.getState().undo(), {
       shortcut: "Ctrl+Z",
@@ -140,7 +160,18 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       "hidden",
       directory.showHidden ? "Hide hidden files" : "Show hidden files",
       () => directory.toggleShowHidden(),
-      { keywords: ["dotfiles", "toggle"], isAvailable: !isTrashOpen },
+      { shortcut: "Ctrl+H", keywords: ["dotfiles", "toggle"], isAvailable: !isTrashOpen },
+    ),
+    command("select-all", "Select all", () => runOnVisiblePaths(session.directoryBrowsingStore, "selectAll"), {
+      shortcut: "Ctrl+A",
+      keywords: ["everything"],
+      isAvailable: canSelectItems,
+    }),
+    command(
+      "invert-selection",
+      "Invert selection",
+      () => runOnVisiblePaths(session.directoryBrowsingStore, "invertSelection"),
+      { shortcut: "Ctrl+Shift+A", keywords: ["flip", "toggle"], isAvailable: canSelectItems },
     ),
     command(
       "preview-panel",
@@ -151,7 +182,8 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("quick-look", "Quick Look", () => stores.previewStore.getState().openQuickLook(), {
       shortcut: "Space",
       keywords: ["preview"],
-      isAvailable: preview.panelEnabled && preview.quickLookEnabled && directory.selectedPaths.length === 1 && isFolderActive,
+      isAvailable:
+        preview.panelEnabled && preview.quickLookEnabled && directory.selectedPaths.length === 1 && canChangeFiles,
     }),
     command("sort-name", "Sort by name", () => directory.toggleSort("name"), { keywords: ["order"], isAvailable: isFolderActive }),
     command("sort-size", "Sort by size", () => directory.toggleSort("size"), { keywords: ["order"], isAvailable: isFolderActive }),
@@ -163,7 +195,11 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
     command("search", "Search in this folder", () => session.searchStore.getState().open(), {
       shortcut: "Ctrl+F",
       keywords: ["find"],
-      isAvailable: !isTrashOpen,
+      isAvailable: !isTrashOpen && !isServerShown,
+    }),
+    command("edit-path", "Edit path", () => session.navigationStore.getState().startEditingPath(), {
+      shortcut: "Ctrl+L",
+      keywords: ["address", "location", "go to"],
     }),
     command("open-trash", "Open trash", () => stores.openTrash(), {
       keywords: ["bin", "recycle", "deleted", "restore"],
@@ -172,7 +208,7 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
       keywords: ["bin", "purge", "delete"],
       isAvailable: isTrashOpen && !isTrashListUnavailable && trashEntries.length > 0,
     }),
-    buildPinCommand(stores, isTrashOpen ? undefined : directory.listing?.path, pinnedFolders),
+    buildPinCommand(stores, isTrashOpen ? undefined : (selectTabLocation(directory) ?? undefined), pinnedFolders),
     command("settings", "Open settings", () => settings.openSettings(), { shortcut: "Ctrl+,", keywords: ["preferences", "options"] }),
     command(
       "updates",
@@ -189,18 +225,19 @@ function buildCommands(stores: PaletteStores): PaletteItem[] {
 }
 
 function buildPlaces(stores: PaletteStores): PaletteItem[] {
+  const describe = stores.describePath ?? ((location: string) => location);
   const session = stores.activeSession();
   const { history } = session.navigationStore.getState();
   const { places } = stores.placesStore.getState();
   const pinnedFolders = stores.settingsStore.getState().settings.sidebar.pinnedFolders;
   const navigateTo = (path: string) => () => void session.navigationStore.getState().navigateTo(path);
-  const currentPath = session.directoryBrowsingStore.getState().listing?.path;
+  const currentPath = selectTabLocation(session.directoryBrowsingStore.getState());
   const placePaths = new Set(places.map((place) => place.path));
 
   const placeItems: PaletteItem[] = places.map((place) => ({
     id: `place:${place.path}`,
     title: `Go to ${place.label}`,
-    subtitle: place.path,
+    subtitle: describe(place.path),
     group: "places",
     keywords: [place.label, place.path],
     run: navigateTo(place.path),
@@ -211,7 +248,7 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     .map((path) => ({
       id: `pinned:${path}`,
       title: `Go to ${pinnedFolderLabel(path)}`,
-      subtitle: path,
+      subtitle: describe(path),
       group: "places",
       keywords: [path],
       run: navigateTo(path),
@@ -223,8 +260,8 @@ function buildPlaces(stores: PaletteStores): PaletteItem[] {
     .slice(0, RECENT_FOLDERS_LIMIT);
   const recentItems: PaletteItem[] = recentPaths.map((path) => ({
     id: `recent:${path}`,
-    title: `Go to ${fileNameOf(path) || path}`,
-    subtitle: `Recent: ${path}`,
+    title: `Go to ${isRemoteLocation(path) ? describe(path) : nameOf(path) || path}`,
+    subtitle: `Recent: ${describe(path)}`,
     group: "places",
     keywords: [path],
     run: navigateTo(path),
@@ -237,6 +274,7 @@ function buildTypedTextItems(stores: PaletteStores, query: string): PaletteItem[
   const text = query.trim();
   if (text === "") return [];
   const session = stores.activeSession();
+  const activeDirectory = session.directoryBrowsingStore.getState();
 
   if (isPathLike(text)) {
     const homePath = stores.placesStore.getState().places.find((place) => place.kind === "home")?.path ?? null;
@@ -253,7 +291,8 @@ function buildTypedTextItems(stores: PaletteStores, query: string): PaletteItem[
     ];
   }
 
-  const folderName = fileNameOf(session.directoryBrowsingStore.getState().listing?.path ?? "/") || "this folder";
+  if (isRemoteLocationOrNull(selectTabLocation(activeDirectory))) return [];
+  const folderName = nameOf(activeDirectory.listing?.path ?? "/") || "this folder";
   return [
     {
       id: "search-for-text",

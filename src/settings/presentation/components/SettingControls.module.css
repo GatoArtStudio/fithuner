@@ -48,10 +48,13 @@
   height: 18px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 0 0 1px var(--color-text-muted);
   transition: transform var(--motion-fast) var(--motion-ease);
 }
 
 .on .knob {
+  background: var(--color-on-accent);
+  box-shadow: none;
   transform: translateX(18px);
 }
 

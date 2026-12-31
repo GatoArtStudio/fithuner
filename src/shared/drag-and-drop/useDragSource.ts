@@ -1,7 +1,10 @@
 import { useCallback } from "react";
-import { useDragAndDropConfig } from "./DragAndDropContext";
+import { useDragAndDropConfig, type DragMode, type DragModifiers } from "./DragAndDropContext";
 import { blockSelection } from "./block-selection";
-import { findDropTargetAt, highlightDropTarget } from "./drop-targets";
+import { modifiersAfterKey, modifiersOf } from "./drag-modifiers";
+import { findDropTargetAt, findTabIdAt, highlightDropTarget } from "./drop-targets";
+import { createHoverOpenTimer } from "./hover-open-timer";
+import { suppressNextClick } from "./suppress-next-click";
 import { isOutsideWindow } from "./window-bounds";
 
 const DRAG_START_DISTANCE_PX = 5;
@@ -11,6 +14,11 @@ export interface DragPayload {
   label: string;
 }
 
+interface Position {
+  x: number;
+  y: number;
+}
+
 export interface DragStartEvent {
   button: number;
   clientX: number;
@@ -18,7 +26,7 @@ export interface DragStartEvent {
 }
 
 export function useDragSource() {
-  const { store, canDrop, onDrop, onLeaveWindow } = useDragAndDropConfig();
+  const { store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab } = useDragAndDropConfig();
 
   return useCallback(
     (startEvent: DragStartEvent, payload: DragPayload) => {
@@ -26,23 +34,39 @@ export function useDragSource() {
 
       let isDragging = false;
       let hoverPath: string | null = null;
-      let isCopy = false;
+      let mode: DragMode = "move";
+      let lastModifiers: DragModifiers = { copyKey: false, moveKey: false };
+      let lastPosition: Position = { x: startEvent.clientX, y: startEvent.clientY };
       const releaseSelection = blockSelection();
+      const canStartSystemDrag = onLeaveWindow !== undefined && (canLeaveWindow?.(payload.paths) ?? true);
+      const tabOpening = createHoverOpenTimer({
+        open: (tabId) => onOpenTab?.(tabId),
+        reevaluate: () => showHoverWith(lastModifiers),
+      });
 
-      function resolveHover(event: PointerEvent) {
-        isCopy = event.ctrlKey || event.metaKey;
-        const candidate = findDropTargetAt(event.clientX, event.clientY);
+      function evaluateHover(position: Position, modifiers: DragModifiers) {
+        lastPosition = position;
+        lastModifiers = modifiers;
+        const candidate = findDropTargetAt(position.x, position.y);
         hoverPath = candidate !== null && canDrop(payload.paths, candidate) ? candidate : null;
+        if (hoverPath !== null) mode = modeFor(payload.paths, hoverPath, modifiers);
         highlightDropTarget(hoverPath);
+        tabOpening.hover(hoverPath === null ? null : findTabIdAt(position.x, position.y));
       }
 
-      function leaveWindow(isShiftHeld: boolean) {
+      /** Shows the action again without a pointer move: the tab under it opened, or a modifier key changed. */
+      function showHoverWith(modifiers: DragModifiers) {
+        evaluateHover(lastPosition, modifiers);
+        store.getState().update({ hoverPath, mode });
+      }
+
+      function leaveWindow(modifiers: DragModifiers) {
         finish(false);
-        onLeaveWindow?.({ paths: payload.paths, mode: isShiftHeld ? "move" : "copy" });
+        onLeaveWindow?.({ paths: payload.paths, mode: modifiers.moveKey ? "move" : "copy" });
       }
 
       function handleDocumentLeave(event: MouseEvent) {
-        if (isDragging && onLeaveWindow) leaveWindow(event.shiftKey);
+        if (isDragging && canStartSystemDrag) leaveWindow(modifiersOf(event));
       }
 
       function handlePointerMove(event: PointerEvent) {
@@ -56,26 +80,28 @@ export function useDragSource() {
             x: event.clientX,
             y: event.clientY,
             hoverPath: null,
-            isCopy: false,
+            mode: "move",
           });
         }
         const windowSize = { width: window.innerWidth, height: window.innerHeight };
-        if (onLeaveWindow && isOutsideWindow({ x: event.clientX, y: event.clientY }, windowSize)) {
-          leaveWindow(event.shiftKey);
+        if (canStartSystemDrag && isOutsideWindow({ x: event.clientX, y: event.clientY }, windowSize)) {
+          leaveWindow(modifiersOf(event));
           return;
         }
-        resolveHover(event);
-        store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, isCopy });
+        evaluateHover({ x: event.clientX, y: event.clientY }, modifiersOf(event));
+        store.getState().update({ x: event.clientX, y: event.clientY, hoverPath, mode });
       }
 
-      function finish(shouldDrop: boolean) {
+      function finish(shouldDrop: boolean, modifiers: DragModifiers = lastModifiers) {
         window.removeEventListener("pointermove", handlePointerMove);
         window.removeEventListener("pointerup", handlePointerUp);
         window.removeEventListener("pointercancel", handleCancel);
         window.removeEventListener("keydown", handleKeyDown, true);
+        window.removeEventListener("keyup", handleModifierKey, true);
         window.removeEventListener("blur", handleCancel);
         document.documentElement.removeEventListener("mouseleave", handleDocumentLeave);
         releaseSelection();
+        tabOpening.cancel();
         if (!isDragging) return;
 
         const dropTarget = hoverPath;
@@ -83,19 +109,29 @@ export function useDragSource() {
         store.getState().end();
         suppressNextClick();
         if (shouldDrop && dropTarget !== null) {
-          onDrop({ paths: payload.paths, targetPath: dropTarget, isCopy });
+          onDrop({
+            paths: payload.paths,
+            targetPath: dropTarget,
+            mode: modeFor(payload.paths, dropTarget, modifiers),
+          });
         }
       }
 
-      function handlePointerUp() {
-        finish(true);
+      function handlePointerUp(event: PointerEvent) {
+        finish(true, modifiersOf(event));
       }
 
       function handleCancel() {
         finish(false);
       }
 
+      function handleModifierKey(event: KeyboardEvent) {
+        const modifiers = modifiersAfterKey(event);
+        if (isDragging && modifiers !== null && !event.repeat) showHoverWith(modifiers);
+      }
+
       function handleKeyDown(event: KeyboardEvent) {
+        handleModifierKey(event);
         if (event.key !== "Escape") return;
         event.stopPropagation();
         finish(false);
@@ -105,15 +141,10 @@ export function useDragSource() {
       window.addEventListener("pointerup", handlePointerUp);
       window.addEventListener("pointercancel", handleCancel);
       window.addEventListener("keydown", handleKeyDown, true);
+      window.addEventListener("keyup", handleModifierKey, true);
       window.addEventListener("blur", handleCancel);
       document.documentElement.addEventListener("mouseleave", handleDocumentLeave);
     },
-    [store, canDrop, onDrop, onLeaveWindow],
+    [store, canDrop, modeFor, onDrop, onLeaveWindow, canLeaveWindow, onOpenTab],
   );
-}
-
-function suppressNextClick() {
-  const swallow = (event: MouseEvent) => event.stopPropagation();
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener("click", swallow, true), 0);
 }

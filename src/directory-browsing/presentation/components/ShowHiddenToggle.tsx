@@ -10,7 +10,8 @@ export function ShowHiddenToggle() {
       type="button"
       className="icon-button"
       aria-pressed={showHidden}
-      title={showHidden ? "Hide hidden files" : "Show hidden files"}
+      title={showHidden ? "Hide hidden files (Ctrl+H)" : "Show hidden files (Ctrl+H)"}
+      aria-keyshortcuts="Control+H"
       onClick={toggleShowHidden}
     >
       <Icon name={showHidden ? "eye" : "eyeOff"} />

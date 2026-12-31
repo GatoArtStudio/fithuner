@@ -39,7 +39,7 @@ impl From<SearchKindFilterDto> for SearchKindFilter {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchRequestDto {
-    root: String,
+    pub root: String,
     text: String,
     include_hidden: bool,
     kind_filter: SearchKindFilterDto,

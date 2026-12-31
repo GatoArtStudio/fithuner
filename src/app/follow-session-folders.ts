@@ -1,3 +1,4 @@
+import { selectTabLocation } from "../directory-browsing";
 import type { WorkspaceStore } from "../workspace";
 import type { BrowsingSession } from "./browsing-session";
 
@@ -22,7 +23,7 @@ export function followSessionFolders(
       folderSubscriptions.set(
         sessionId,
         store.subscribe((state, previous) => {
-          if (state.listing?.path !== previous.listing?.path) onChange();
+          if (selectTabLocation(state) !== selectTabLocation(previous)) onChange();
         }),
       );
     }

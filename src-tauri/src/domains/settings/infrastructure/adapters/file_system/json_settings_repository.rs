@@ -89,6 +89,33 @@ mod tests {
     }
 
     #[test]
+    fn saves_and_loads_every_theme() {
+        let directory = tempfile::tempdir().unwrap();
+        let repository = repository_in(&directory);
+        let themes = [
+            ThemePreference::System,
+            ThemePreference::Light,
+            ThemePreference::Dark,
+            ThemePreference::Black,
+            ThemePreference::Nord,
+            ThemePreference::Dracula,
+            ThemePreference::CatppuccinMocha,
+            ThemePreference::TokyoNight,
+            ThemePreference::GruvboxDark,
+            ThemePreference::CatppuccinLatte,
+            ThemePreference::SolarizedLight,
+        ];
+
+        for theme in themes {
+            let mut settings = AppSettings::default();
+            settings.appearance.theme = theme;
+            repository.save(&settings).unwrap();
+
+            assert_eq!(repository.load().unwrap().unwrap().appearance.theme, theme);
+        }
+    }
+
+    #[test]
     fn leaves_no_temporary_file_after_saving() {
         let directory = tempfile::tempdir().unwrap();
         let repository = repository_in(&directory);

@@ -1,11 +1,10 @@
-use std::path::{Path, PathBuf};
-
 use crate::domains::file_operations::domain::{FileOperationError, NewEntryKind};
+use crate::domains::shared_kernel::location::Location;
 
 pub trait CreateEntryUseCase: Send + Sync {
     fn execute(
         &self,
-        parent_directory: &Path,
+        parent_directory: &Location,
         kind: NewEntryKind,
-    ) -> Result<PathBuf, FileOperationError>;
+    ) -> Result<Location, FileOperationError>;
 }

@@ -1,8 +1,9 @@
-use std::path::PathBuf;
-
 use crate::domains::directory_browsing::domain::{DirectoryListing, FileSystemError};
+use crate::domains::shared_kernel::location::Location;
 
 pub trait ListDirectoryUseCase: Send + Sync {
-    fn execute(&self, requested_path: Option<PathBuf>)
-    -> Result<DirectoryListing, FileSystemError>;
+    fn execute(
+        &self,
+        requested_path: Option<Location>,
+    ) -> Result<DirectoryListing, FileSystemError>;
 }

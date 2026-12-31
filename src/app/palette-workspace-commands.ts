@@ -14,13 +14,15 @@ export function buildWorkspaceCommands(stores: PaletteStores): (PaletteItem | nu
   const session = stores.activeSession();
   const isSearchOpen = session.searchStore.getState().isOpen;
   const isTrashOpen = session.trashViewStore.getState().isOpen;
-  const selectedPaths = session.directoryBrowsingStore.getState().selectedPaths;
+  const activeDirectory = session.directoryBrowsingStore.getState();
+  const selectedPaths = activeDirectory.selectedPaths;
   const otherPane = otherPaneOf(workspace, activePane.id);
   const otherSession = otherPane && workspaceState.sessions[activeTabOf(otherPane).sessionId];
   const isOtherPaneShowingTrash = otherSession?.trashViewStore.getState().isOpen ?? false;
-  const otherFolder = isOtherPaneShowingTrash ? null : (otherSession?.directoryBrowsingStore.getState().listing?.path ?? null);
-  const canTransferToOtherPane =
-    otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
+  /** A folder that is open. A server folder that is disconnected has no listing and cannot take files. */
+  const otherListing = isOtherPaneShowingTrash ? null : (otherSession?.directoryBrowsingStore.getState().listing ?? null);
+  const otherFolder = otherListing?.path ?? null;
+  const canTransferToOtherPane = otherFolder !== null && selectedPaths.length > 0 && !isSearchOpen && !isTrashOpen;
 
   const transferToOtherPane = (mode: "copy" | "move") => () => {
     if (otherFolder === null) return;

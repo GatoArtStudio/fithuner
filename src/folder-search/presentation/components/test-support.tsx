@@ -5,6 +5,8 @@ import type { SearchGateway } from "../../application/ports/search-gateway";
 import { createSearchStore } from "../../application/stores/search-store";
 import type { SearchMatch } from "../../domain/entities/search";
 import { SearchProvider } from "../context/SearchContext";
+import { DragAndDropProvider } from "../../../shared/drag-and-drop/DragAndDropContext";
+import { createDragSessionStore } from "../../../shared/drag-and-drop/drag-session-store";
 
 export function match(name: string, overrides: Partial<SearchMatch> = {}): SearchMatch {
   return {
@@ -18,14 +20,28 @@ export function match(name: string, overrides: Partial<SearchMatch> = {}): Searc
   };
 }
 
-export function renderWithSearch(ui: ReactElement, { matches = [] as SearchMatch[], text = "" } = {}) {
+export function renderWithSearch(
+  ui: ReactElement,
+  { matches = [] as SearchMatch[], text = "", selectedPaths = [] as string[] } = {},
+) {
   const gateway: SearchGateway = {
     startSearch: vi.fn().mockResolvedValue("search-1"),
     cancelSearch: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn(),
   };
   const store = createSearchStore({ gateway, currentDirectoryPath: () => "/home", debounceMillis: 0 });
-  store.setState({ isOpen: true, text, matches, selectedPath: matches[0]?.path ?? null });
-  const result = render(<SearchProvider store={store}>{ui}</SearchProvider>);
+  store.setState({ isOpen: true, text, matches, selectedPaths, selectionAnchor: selectedPaths[0] ?? null });
+  const dragStore = createDragSessionStore();
+  const result = render(
+    <DragAndDropProvider
+      store={dragStore}
+      canDrop={() => true}
+      modeFor={() => "move"}
+      describeLocation={(location) => location}
+      onDrop={vi.fn()}
+    >
+      <SearchProvider store={store}>{ui}</SearchProvider>
+    </DragAndDropProvider>,
+  );
   return { ...result, store, gateway };
 }

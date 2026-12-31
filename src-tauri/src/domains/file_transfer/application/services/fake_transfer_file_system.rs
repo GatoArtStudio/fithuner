@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use crate::domains::file_transfer::application::ports::TransferFileSystemPort;
 use crate::domains::file_transfer::domain::{EntryInfo, EntryKind, FileTransferError};
+use crate::domains::shared_kernel::location::Location;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Node {
@@ -16,7 +17,9 @@ enum Node {
 pub struct FakeTransferFileSystem {
     nodes: Mutex<BTreeMap<PathBuf, Node>>,
     unreadable: Mutex<HashSet<PathBuf>>,
+    added_during_copy: Mutex<Vec<(PathBuf, PathBuf)>>,
     crosses_devices: bool,
+    ignores_case: bool,
 }
 
 impl FakeTransferFileSystem {
@@ -31,12 +34,17 @@ impl FakeTransferFileSystem {
         self
     }
 
+    /// Names that differ only in case are one entry, as on Windows and on macOS by default.
+    pub fn ignoring_case(mut self) -> Self {
+        self.ignores_case = true;
+        self
+    }
+
     pub fn add_directory(&self, path: &str) {
         let mut nodes = self.nodes.lock().unwrap();
         for ancestor in Path::new(path).ancestors() {
-            nodes
-                .entry(ancestor.to_path_buf())
-                .or_insert(Node::Directory);
+            let key = resolve(self.ignores_case, &nodes, ancestor);
+            nodes.entry(key).or_insert(Node::Directory);
         }
     }
 
@@ -44,10 +52,17 @@ impl FakeTransferFileSystem {
         if let Some(parent) = Path::new(path).parent() {
             self.add_directory(&parent.to_string_lossy());
         }
-        self.nodes
+        let mut nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, Path::new(path));
+        nodes.insert(key, Node::File { size });
+    }
+
+    /// Makes `added` appear in the folder tree when `source` is copied, as if another program wrote to it.
+    pub fn add_file_during_copy_of(&self, source: &str, added: &str) {
+        self.added_during_copy
             .lock()
             .unwrap()
-            .insert(PathBuf::from(path), Node::File { size });
+            .push((PathBuf::from(source), PathBuf::from(added)));
     }
 
     pub fn make_unreadable(&self, path: &str) {
@@ -55,20 +70,61 @@ impl FakeTransferFileSystem {
     }
 
     pub fn contains(&self, path: &str) -> bool {
-        self.nodes.lock().unwrap().contains_key(Path::new(path))
+        let nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, Path::new(path));
+        nodes.contains_key(&key)
     }
 
     pub fn file_size(&self, path: &str) -> Option<u64> {
-        match self.nodes.lock().unwrap().get(Path::new(path)) {
+        let nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, Path::new(path));
+        match nodes.get(&key) {
             Some(Node::File { size }) => Some(*size),
             _ => None,
         }
     }
 }
 
+fn local_path(location: &Location) -> Result<&Path, FileTransferError> {
+    location.as_local().ok_or(FileTransferError::NotFound)
+}
+
+/// The stored spelling of `path`. Without case folding it is `path`; with it, each component takes the
+/// spelling that is already stored, so `/dest/dir` finds `/Dest/Dir`.
+fn resolve(ignores_case: bool, nodes: &BTreeMap<PathBuf, Node>, path: &Path) -> PathBuf {
+    if !ignores_case {
+        return path.to_path_buf();
+    }
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        resolved.push(component.as_os_str());
+        let folded = fold(&resolved);
+        if let Some(existing) = nodes.keys().find(|key| fold(key) == folded) {
+            resolved = existing.clone();
+        }
+    }
+    resolved
+}
+
+/// Folds a path by its components, so a trailing separator left by a join does not change the name.
+fn fold(path: &Path) -> String {
+    let normalized: PathBuf = path.components().collect();
+    normalized.to_string_lossy().to_lowercase()
+}
+
 impl TransferFileSystemPort for FakeTransferFileSystem {
-    fn entry_info(&self, path: &Path) -> Result<EntryInfo, FileTransferError> {
-        match self.nodes.lock().unwrap().get(path) {
+    fn is_same_folder(
+        &self,
+        source: &Location,
+        target: &Location,
+    ) -> Result<bool, FileTransferError> {
+        Ok(source == target)
+    }
+
+    fn entry_info(&self, location: &Location) -> Result<EntryInfo, FileTransferError> {
+        let nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, local_path(location)?);
+        match nodes.get(&key) {
             Some(Node::File { size }) => Ok(EntryInfo {
                 kind: EntryKind::File,
                 size_in_bytes: *size,
@@ -88,92 +144,132 @@ impl TransferFileSystemPort for FakeTransferFileSystem {
         }
     }
 
-    fn exists(&self, path: &Path) -> bool {
-        self.nodes.lock().unwrap().contains_key(path)
+    fn exists(&self, path: &Location) -> Result<bool, FileTransferError> {
+        let nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, local_path(path)?);
+        Ok(nodes.contains_key(&key))
     }
 
-    fn read_children(&self, directory: &Path) -> Result<Vec<PathBuf>, FileTransferError> {
-        Ok(self
-            .nodes
-            .lock()
-            .unwrap()
+    fn read_children(&self, directory: &Location) -> Result<Vec<Location>, FileTransferError> {
+        let directory = local_path(directory)?;
+        if self.unreadable.lock().unwrap().contains(directory) {
+            return Err(FileTransferError::PermissionDenied);
+        }
+        let nodes = self.nodes.lock().unwrap();
+        let folder = resolve(self.ignores_case, &nodes, directory);
+        Ok(nodes
             .keys()
-            .filter(|path| path.parent() == Some(directory))
+            .filter(|path| path.parent() == Some(folder.as_path()))
             .cloned()
+            .map(Location::from)
             .collect())
     }
 
-    fn canonicalize(&self, path: &Path) -> Result<PathBuf, FileTransferError> {
-        if self.exists(path) {
-            Ok(path.to_path_buf())
+    fn canonicalize(&self, path: &Location) -> Result<Location, FileTransferError> {
+        if self.exists(path)? {
+            Ok(path.clone())
         } else {
             Err(FileTransferError::NotFound)
         }
     }
 
-    fn create_directory(&self, path: &Path) -> Result<(), FileTransferError> {
-        self.nodes
-            .lock()
-            .unwrap()
-            .entry(path.to_path_buf())
-            .or_insert(Node::Directory);
+    fn create_directory(&self, path: &Location) -> Result<(), FileTransferError> {
+        let mut nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, local_path(path)?);
+        nodes.entry(key).or_insert(Node::Directory);
         Ok(())
     }
 
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), FileTransferError> {
+    fn rename(&self, from: &Location, to: &Location) -> Result<(), FileTransferError> {
         if self.crosses_devices {
             return Err(FileTransferError::CrossesDevices);
         }
         let mut nodes = self.nodes.lock().unwrap();
+        let from = resolve(self.ignores_case, &nodes, local_path(from)?);
+        let to = resolve(self.ignores_case, &nodes, local_path(to)?);
         let moved: Vec<PathBuf> = nodes
             .keys()
-            .filter(|path| path.starts_with(from))
+            .filter(|path| path.starts_with(&from))
             .cloned()
             .collect();
         for old_path in moved {
             let node = nodes.remove(&old_path).unwrap();
-            let relative = old_path.strip_prefix(from).unwrap();
+            let relative = old_path.strip_prefix(&from).unwrap();
             nodes.insert(to.join(relative), node);
         }
         Ok(())
     }
 
-    fn remove_entry(&self, path: &Path) -> Result<(), FileTransferError> {
-        self.nodes
-            .lock()
-            .unwrap()
-            .retain(|existing, _| !existing.starts_with(path));
+    fn remove_entry(&self, path: &Location) -> Result<(), FileTransferError> {
+        let mut nodes = self.nodes.lock().unwrap();
+        let path = resolve(self.ignores_case, &nodes, local_path(path)?);
+        nodes.retain(|existing, _| !existing.starts_with(&path));
         Ok(())
     }
 
-    fn copy_symlink(&self, _source: &Path, target: &Path) -> Result<(), FileTransferError> {
-        self.nodes
-            .lock()
-            .unwrap()
-            .insert(target.to_path_buf(), Node::Symlink);
+    fn remove_empty_directory(&self, path: &Location) -> Result<(), FileTransferError> {
+        let mut nodes = self.nodes.lock().unwrap();
+        let path = resolve(self.ignores_case, &nodes, local_path(path)?);
+        match nodes.get(&path) {
+            Some(Node::Directory) => {}
+            Some(_) => {
+                return Err(FileTransferError::Unexpected(
+                    "the item is not a folder".to_owned(),
+                ));
+            }
+            None => return Err(FileTransferError::NotFound),
+        }
+        if nodes.keys().any(|key| key.parent() == Some(path.as_path())) {
+            return Err(FileTransferError::Unexpected(
+                "the folder is not empty".to_owned(),
+            ));
+        }
+        nodes.remove(&path);
+        Ok(())
+    }
+
+    fn copy_symlink(&self, _source: &Location, target: &Location) -> Result<(), FileTransferError> {
+        let mut nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, local_path(target)?);
+        nodes.insert(key, Node::Symlink);
         Ok(())
     }
 
     fn copy_file(
         &self,
-        source: &Path,
-        target: &Path,
+        source: &Location,
+        target: &Location,
         on_chunk: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), FileTransferError> {
-        if self.unreadable.lock().unwrap().contains(source) {
+        let source_path = local_path(source)?;
+        if self.unreadable.lock().unwrap().contains(source_path) {
             return Err(FileTransferError::PermissionDenied);
         }
-        let size = match self.nodes.lock().unwrap().get(source) {
-            Some(Node::File { size }) => *size,
-            _ => return Err(FileTransferError::NotFound),
+        let size = {
+            let nodes = self.nodes.lock().unwrap();
+            let key = resolve(self.ignores_case, &nodes, source_path);
+            match nodes.get(&key) {
+                Some(Node::File { size }) => *size,
+                _ => return Err(FileTransferError::NotFound),
+            }
         };
+        let added: Vec<PathBuf> = self
+            .added_during_copy
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(from, _)| from.as_path() == source_path)
+            .map(|(_, added)| added.clone())
+            .collect();
+        for added_path in added {
+            self.add_file(&added_path.to_string_lossy(), 1);
+        }
         if !on_chunk(size) {
             return Err(FileTransferError::Cancelled);
         }
-        self.nodes
-            .lock()
-            .unwrap()
-            .insert(target.to_path_buf(), Node::File { size });
+        let mut nodes = self.nodes.lock().unwrap();
+        let key = resolve(self.ignores_case, &nodes, local_path(target)?);
+        nodes.insert(key, Node::File { size });
         Ok(())
     }
 }

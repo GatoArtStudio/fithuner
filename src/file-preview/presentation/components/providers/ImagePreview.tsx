@@ -6,12 +6,20 @@ import { PreviewAction, PreviewMessage } from "../PreviewStates";
 import type { ProviderProps } from "./ProviderProps";
 import styles from "./ImagePreview.module.css";
 
-export function ImagePreview({ target, variant, onOpenExternally }: ProviderProps) {
+export function ImagePreview(props: ProviderProps) {
   const gateway = usePreviewGateway();
+  return <ImageView {...props} url={gateway.assetUrl(props.target.path)} />;
+}
+
+interface ImageViewProps extends ProviderProps {
+  /** Where the image is read from: the asset protocol for local files, a blob URL for files on a server. */
+  url: string;
+}
+
+export function ImageView({ target, variant, onOpenExternally, url }: ImageViewProps) {
   const [dimensions, setDimensions] = useState<string | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const { frameRef, imageRef, frameProps, viewport, isPanning, reset } = useImageViewport();
-  const url = gateway.assetUrl(target.path);
   const failureDetail = useAssetFailureDetail(url, hasFailed);
   const isZoomed = viewport.scale !== 1;
 

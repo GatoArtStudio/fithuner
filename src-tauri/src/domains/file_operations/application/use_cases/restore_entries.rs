@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::domains::file_operations::application::ports::{RestoreEntriesUseCase, TrashPort};
 use crate::domains::file_operations::domain::BatchOutcome;
+use crate::domains::shared_kernel::location::Location;
 
 pub struct RestoreEntries {
     trash: Arc<dyn TrashPort>,
@@ -19,8 +20,8 @@ impl RestoreEntriesUseCase for RestoreEntries {
         let mut outcome = BatchOutcome::default();
         for path in paths {
             match self.trash.restore(&path) {
-                Ok(()) => outcome.succeeded.push(path),
-                Err(error) => outcome.failed.push((path, error)),
+                Ok(()) => outcome.succeeded.push(Location::from(path)),
+                Err(error) => outcome.failed.push((Location::from(path), error)),
             }
         }
         outcome
@@ -44,7 +45,10 @@ mod tests {
         let outcome =
             RestoreEntries::new(entries.clone()).execute(vec![PathBuf::from("/docs/a.txt")]);
 
-        assert_eq!(outcome.succeeded, vec![PathBuf::from("/docs/a.txt")]);
+        assert_eq!(
+            outcome.succeeded,
+            vec![Location::from(PathBuf::from("/docs/a.txt"))]
+        );
         assert!(entries.contains("/docs/a.txt"));
     }
 
@@ -68,11 +72,11 @@ mod tests {
             outcome.failed,
             vec![
                 (
-                    PathBuf::from("/docs/never-trashed.txt"),
+                    Location::from(PathBuf::from("/docs/never-trashed.txt")),
                     FileOperationError::NotFound
                 ),
                 (
-                    PathBuf::from("/docs/b.txt"),
+                    Location::from(PathBuf::from("/docs/b.txt")),
                     FileOperationError::AlreadyExists
                 ),
             ]

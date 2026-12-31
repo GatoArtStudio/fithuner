@@ -27,3 +27,17 @@ describe("buildBreadcrumbs", () => {
     expect(buildBreadcrumbs("D:\\")).toEqual([{ label: "D:", path: "D:\\" }]);
   });
 });
+
+describe("buildBreadcrumbs for a remote location", () => {
+  it("starts at the connection id and builds cumulative remote paths", () => {
+    expect(buildBreadcrumbs("remote://abc/var/www")).toEqual([
+      { label: "abc", path: "remote://abc/" },
+      { label: "var", path: "remote://abc/var" },
+      { label: "www", path: "remote://abc/var/www" },
+    ]);
+  });
+
+  it("is only the connection id at the remote root", () => {
+    expect(buildBreadcrumbs("remote://abc/")).toEqual([{ label: "abc", path: "remote://abc/" }]);
+  });
+});

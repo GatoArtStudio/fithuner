@@ -27,6 +27,22 @@ jobs:
             echo "The tag and the three version fields must match" >&2
             exit 1
           fi
+      - name: Read the release notes
+        id: release_notes
+        shell: bash
+        run: |
+          notes_file="doc/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -s "$notes_file" ]; then
+            echo "Missing release notes: $notes_file" >&2
+            exit 1
+          fi
+          delimiter="notes_$(node -p "require('crypto').randomUUID()")"
+          {
+            echo "body<<$delimiter"
+            cat "$notes_file"
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
       - name: Install Linux dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -51,6 +67,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Fithuner ${{ github.ref_name }}
-          releaseBody: Edit these notes before publishing; they are shown in Settings > Updates.
+          releaseBody: ${{ steps.release_notes.outputs.body }}
           releaseDraft: true
           includeUpdaterJson: true

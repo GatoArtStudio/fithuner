@@ -8,6 +8,8 @@ use super::events::{ChannelConflictResolver, TauriProgressReporter, emit_finishe
 use super::sessions::TransferSessions;
 use crate::domains::file_transfer::application::TransferEntriesUseCase;
 use crate::domains::file_transfer::domain::TransferRequest;
+use crate::domains::shared_kernel::location::Location;
+use crate::interface::tauri::locations::parse_locations;
 
 #[tauri::command]
 pub fn start_transfer(
@@ -15,15 +17,19 @@ pub fn start_transfer(
     use_case: State<'_, Arc<dyn TransferEntriesUseCase>>,
     sessions: State<'_, Arc<TransferSessions>>,
     request: TransferRequestDto,
-) -> String {
+) -> Result<String, String> {
+    let destination_directory =
+        Location::parse(&request.destination_directory).map_err(|error| error.to_string())?;
+    let (sources, rejected_sources) = parse_locations(request.sources);
+
     let session = sessions.register();
     let transfer_id = session.transfer_id.clone();
     let use_case = use_case.inner().clone();
     let sessions = sessions.inner().clone();
 
     let request = TransferRequest {
-        sources: request.sources.into_iter().map(Into::into).collect(),
-        destination_directory: request.destination_directory.into(),
+        sources,
+        destination_directory,
         mode: request.mode.into(),
     };
 
@@ -38,12 +44,12 @@ pub fn start_transfer(
 
         emit_finished(
             &app,
-            TransferFinishedDto::from_result(&session.transfer_id, result),
+            TransferFinishedDto::from_result(&session.transfer_id, result, rejected_sources),
         );
         sessions.remove(&session.transfer_id);
     });
 
-    transfer_id
+    Ok(transfer_id)
 }
 
 #[tauri::command]

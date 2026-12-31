@@ -14,12 +14,6 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.trashTitle {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-}
-
 .listArea {
   flex: 1;
   min-width: 0;

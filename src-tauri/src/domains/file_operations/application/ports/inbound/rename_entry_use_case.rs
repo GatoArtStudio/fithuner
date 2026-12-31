@@ -1,7 +1,6 @@
-use std::path::{Path, PathBuf};
-
 use crate::domains::file_operations::domain::FileOperationError;
+use crate::domains::shared_kernel::location::Location;
 
 pub trait RenameEntryUseCase: Send + Sync {
-    fn execute(&self, path: &Path, new_name: &str) -> Result<PathBuf, FileOperationError>;
+    fn execute(&self, path: &Location, new_name: &str) -> Result<Location, FileOperationError>;
 }

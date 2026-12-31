@@ -7,6 +7,7 @@ import {
 } from "../command-palette";
 import {
   useSearch,
+  useSearchSelectionShortcuts,
   useSearchShortcuts,
   useSelectedSearchResult,
 } from "../folder-search";
@@ -23,9 +24,11 @@ import {
   useClipboardShortcuts,
 } from "../file-clipboard";
 import {
+  selectTabLocation,
   useDirectoryBrowsing,
   useSelectedEntry,
   useSelectionCount,
+  useSelectionShortcuts,
   useVisibleEntries,
 } from "../directory-browsing";
 import {
@@ -40,13 +43,17 @@ import {
   ExternalDropOverlay,
   FileTransferProvider,
   TransferPanel,
+  useFileTransfer,
 } from "../file-transfer";
 import {
   PlacesProvider,
   Sidebar,
+  pinnedFolderLabel,
+  usePathEditShortcut,
   usePlaces,
   useNavigationShortcuts,
 } from "../navigation";
+import { connectionIdOf, isRemoteLocation, serverPathOf } from "../shared/locations";
 import {
   SettingsButton,
   SettingsProvider,
@@ -56,14 +63,23 @@ import {
   useSettingsShortcut,
 } from "../settings";
 import { TrashConfirmationDialog, TrashProvider, useTrash, useTrashView } from "../trash-bin";
+import {
+  NetworkSection,
+  RemoteConnectionDialogs,
+  RemoteConnectionsProvider,
+  connectionNameOf,
+  useRemoteConnections,
+} from "../remote-connections";
 import { UndoProvider, useUndoShortcuts } from "../undo-history";
-import { WorkspaceProvider, useWorkspaceShortcuts } from "../workspace";
+import { WorkspaceProvider, selectActiveSession, useWorkspace, useWorkspaceShortcuts } from "../workspace";
 import { DragAndDropProvider } from "../shared/drag-and-drop/DragAndDropContext";
 import { DragPreview } from "../shared/drag-and-drop/DragPreview";
 import { ToastProvider } from "../shared/notifications/ToastContext";
 import { ToastViewport } from "../shared/notifications/ToastViewport";
 import { ActiveSession } from "./ActiveSession";
+import type { BrowsingSession } from "./browsing-session";
 import { useEntryMenuItems } from "./useEntryMenuItems";
+import { useSearchResultActions } from "./useSearchResultActions";
 import { usePinnedFolders } from "./usePinnedFolders";
 import { WorkspaceView } from "./WorkspaceView";
 import { composeApplication } from "./composition-root";
@@ -81,11 +97,29 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   const openEntry = useFileOperations((state) => state.openEntry);
   const renamingPath = useFileOperations((state) => state.renamingPath);
   const isDialogOpen = useFileOperations((state) => state.pendingDeletion !== null);
-  const renderEntryMenuItems = useEntryMenuItems();
+  const isTrashDialogOpen = useTrash((state) => state.pendingPurge !== null);
+  const isConflictDialogOpen = useFileTransfer((state) => state.transfers.some((transfer) => transfer.pendingConflict !== null));
+  const activeSession = useWorkspace<BrowsingSession, BrowsingSession>(selectActiveSession);
+  const renderEntryMenuItems = useEntryMenuItems(useSearchResultActions(activeSession));
   const pinning = usePinnedFolders();
   const loadSettings = useSettings((state) => state.load);
   const runStartupCheck = useUpdates((state) => state.runStartupCheck);
   const isSettingsOpen = useSettings((state) => state.isOpen);
+  const isServerShown = useDirectoryBrowsing((state) => {
+    const location = selectTabLocation(state);
+    return location !== null && isRemoteLocation(location);
+  });
+  const connections = useRemoteConnections((state) => state.connections);
+  const loadRemoteConnections = useRemoteConnections((state) => state.load);
+  const isConnectionDialogOpen = useRemoteConnections((state) => state.dialog !== null);
+  const pinnedLabelOf = useCallback(
+    (path: string) => {
+      const connectionId = connectionIdOf(path);
+      if (connectionId !== null && serverPathOf(path) === "/") return connectionNameOf(connections, connectionId);
+      return pinnedFolderLabel(path);
+    },
+    [connections],
+  );
   useApplyTheme();
   useSettingsShortcut();
   const selectedEntry = useSelectedEntry();
@@ -102,7 +136,9 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     else void refreshDirectory();
   }, [isTrashOpen, reloadTrash, refreshDirectory]);
   const previewSource = isSearchOpen ? selectedResult : isTrashOpen ? null : selectedEntry;
-  const selectionCount = isSearchOpen ? (selectedResult ? 1 : 0) : isTrashOpen ? 0 : directorySelectionCount;
+  const searchSelectionCount = useSearch((state) => state.selectedPaths.length);
+  const previewedResultCount = selectedResult ? 1 : 0;
+  const selectionCount = isSearchOpen ? Math.max(searchSelectionCount, previewedResultCount) : isTrashOpen ? 0 : directorySelectionCount;
   const previewLayout = usePreviewLayout();
   const previewTarget = useMemo<PreviewTarget | null>(
     () =>
@@ -117,14 +153,30 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   );
   const visibleEntries = useVisibleEntries();
   const selectOnly = useDirectoryBrowsing((state) => state.selectOnly);
-  usePreviewShortcuts(isSettingsOpen || isTrashOpen);
-  useSearchShortcuts(isSettingsOpen || isTrashOpen);
-  useCommandPaletteShortcuts(isSettingsOpen);
-  useNavigationShortcuts(isSettingsOpen || isSearchOpen, refreshOpenView);
-  useWorkspaceShortcuts(isSettingsOpen);
-  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
-  useFileOperationShortcuts(isSettingsOpen || isSearchOpen || isTrashOpen);
-  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isSearchOpen || isTrashOpen);
+  usePreviewShortcuts(isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useSearchShortcuts(isSettingsOpen || isTrashOpen || isServerShown || isConnectionDialogOpen);
+  useCommandPaletteShortcuts(isSettingsOpen || isConnectionDialogOpen);
+  useNavigationShortcuts(isSettingsOpen || isSearchOpen || isConnectionDialogOpen, refreshOpenView);
+  usePathEditShortcut(
+    isSettingsOpen || isDialogOpen || isTrashDialogOpen || isConflictDialogOpen || renamingPath !== null || isConnectionDialogOpen,
+  );
+  useWorkspaceShortcuts(isSettingsOpen || isConnectionDialogOpen);
+  useUndoShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useSearchSelectionShortcuts(
+    !isSearchOpen || isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen,
+  );
+  useFileOperationShortcuts(isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useClipboardShortcuts(isDialogOpen || renamingPath !== null || isSettingsOpen || isTrashOpen || isConnectionDialogOpen);
+  useSelectionShortcuts(
+    isDialogOpen ||
+      renamingPath !== null ||
+      isSettingsOpen ||
+      isSearchOpen ||
+      isTrashOpen ||
+      isTrashDialogOpen ||
+      isConflictDialogOpen ||
+      isConnectionDialogOpen,
+  );
 
   useEffect(() => {
     let isDisposed = false;
@@ -158,6 +210,10 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
   }, [loadPlaces]);
 
   useEffect(() => {
+    void loadRemoteConnections();
+  }, [loadRemoteConnections]);
+
+  useEffect(() => {
     void loadTrashAvailability();
   }, [loadTrashAvailability]);
 
@@ -186,6 +242,8 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
           onUnpinFolder={pinning.unpin}
           onMovePinnedFolder={pinning.move}
           trash={{ isOpen: isTrashOpen, onOpen: openTrash }}
+          network={<NetworkSection />}
+          pinnedFolderLabelOf={pinnedLabelOf}
         />
         <main className={styles.main}>
           <div
@@ -212,6 +270,7 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
       <EntryContextMenu renderExtraItems={renderEntryMenuItems} />
       <DeleteConfirmationDialog />
       <TrashConfirmationDialog />
+      <RemoteConnectionDialogs />
       <ConflictDialog />
       <CommandPalette />
       <QuickLook
@@ -232,6 +291,7 @@ export function App() {
 
   return (
     <ToastProvider store={application.toastStore}>
+      <RemoteConnectionsProvider store={application.remoteConnectionsStore}>
       <SettingsProvider store={application.settingsStore}>
       <CommandPaletteProvider store={application.commandPaletteStore}>
       <UpdatesProvider store={application.updatesStore}>
@@ -264,6 +324,7 @@ export function App() {
       </UpdatesProvider>
       </CommandPaletteProvider>
       </SettingsProvider>
+      </RemoteConnectionsProvider>
     </ToastProvider>
   );
 }

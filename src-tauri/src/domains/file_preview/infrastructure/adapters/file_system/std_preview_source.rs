@@ -7,11 +7,17 @@ use crate::domains::file_preview::application::PreviewSourcePort;
 use crate::domains::file_preview::domain::{
     FileHead, FilePreviewError, FolderSummary, FolderWalkLimits,
 };
+use crate::domains::shared_kernel::location::{Location, REMOTE_NOT_AVAILABLE_MESSAGE};
 
 pub struct StdPreviewSource;
 
 impl PreviewSourcePort for StdPreviewSource {
-    fn read_head(&self, path: &Path, limit_bytes: u64) -> Result<FileHead, FilePreviewError> {
+    fn read_head(
+        &self,
+        location: &Location,
+        limit_bytes: u64,
+    ) -> Result<FileHead, FilePreviewError> {
+        let path = local_path(location)?;
         let metadata = fs::metadata(path).map_err(map_io_error)?;
         if !metadata.is_file() {
             return Err(FilePreviewError::NotAFile);
@@ -32,9 +38,10 @@ impl PreviewSourcePort for StdPreviewSource {
 
     fn walk_folder(
         &self,
-        path: &Path,
+        location: &Location,
         limits: &FolderWalkLimits,
     ) -> Result<FolderSummary, FilePreviewError> {
+        let path = local_path(location)?;
         if !fs::metadata(path).map_err(map_io_error)?.is_dir() {
             return Err(FilePreviewError::NotADirectory);
         }
@@ -74,6 +81,12 @@ impl PreviewSourcePort for StdPreviewSource {
     }
 }
 
+fn local_path(location: &Location) -> Result<&Path, FilePreviewError> {
+    location
+        .as_local()
+        .ok_or_else(|| FilePreviewError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned()))
+}
+
 fn map_io_error(error: io::Error) -> FilePreviewError {
     match error.kind() {
         io::ErrorKind::NotFound => FilePreviewError::NotFound,
@@ -88,13 +101,17 @@ mod tests {
 
     use super::*;
 
+    fn local(path: &Path) -> Location {
+        Location::from(path.to_path_buf())
+    }
+
     #[test]
     fn reads_only_the_requested_head_and_reports_the_full_size() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("long.txt");
         fs::write(&path, "0123456789").unwrap();
 
-        let head = StdPreviewSource.read_head(&path, 4).unwrap();
+        let head = StdPreviewSource.read_head(&local(&path), 4).unwrap();
 
         assert_eq!(head.bytes, b"0123");
         assert_eq!(head.total_bytes, 10);
@@ -106,7 +123,7 @@ mod tests {
         let path = directory.path().join("empty.txt");
         fs::write(&path, "").unwrap();
 
-        let head = StdPreviewSource.read_head(&path, 100).unwrap();
+        let head = StdPreviewSource.read_head(&local(&path), 100).unwrap();
 
         assert!(head.bytes.is_empty());
         assert_eq!(head.total_bytes, 0);
@@ -118,13 +135,13 @@ mod tests {
 
         assert_eq!(
             StdPreviewSource
-                .read_head(directory.path(), 10)
+                .read_head(&local(directory.path()), 10)
                 .unwrap_err(),
             FilePreviewError::NotAFile
         );
         assert_eq!(
             StdPreviewSource
-                .read_head(&directory.path().join("missing"), 10)
+                .read_head(&local(&directory.path().join("missing")), 10)
                 .unwrap_err(),
             FilePreviewError::NotFound
         );
@@ -139,7 +156,7 @@ mod tests {
         fs::write(directory.path().join("a").join("b").join("three.txt"), "1").unwrap();
 
         let summary = StdPreviewSource
-            .walk_folder(directory.path(), &FolderWalkLimits::default())
+            .walk_folder(&local(directory.path()), &FolderWalkLimits::default())
             .unwrap();
 
         assert_eq!(
@@ -165,7 +182,7 @@ mod tests {
         };
 
         let summary = StdPreviewSource
-            .walk_folder(directory.path(), &limits)
+            .walk_folder(&local(directory.path()), &limits)
             .unwrap();
 
         assert!(summary.is_partial);
@@ -181,7 +198,7 @@ mod tests {
             .unwrap();
 
         let summary = StdPreviewSource
-            .walk_folder(directory.path(), &FolderWalkLimits::default())
+            .walk_folder(&local(directory.path()), &FolderWalkLimits::default())
             .unwrap();
 
         assert!(!summary.is_partial);
@@ -197,9 +214,26 @@ mod tests {
 
         assert_eq!(
             StdPreviewSource
-                .walk_folder(&path, &FolderWalkLimits::default())
+                .walk_folder(&local(&path), &FolderWalkLimits::default())
                 .unwrap_err(),
             FilePreviewError::NotADirectory
+        );
+    }
+
+    #[test]
+    fn remote_files_and_folders_are_not_available_yet() {
+        let remote = Location::parse("remote://nas/home").unwrap();
+        let not_available = FilePreviewError::Unexpected(REMOTE_NOT_AVAILABLE_MESSAGE.to_owned());
+
+        assert_eq!(
+            StdPreviewSource.read_head(&remote, 10).unwrap_err(),
+            not_available
+        );
+        assert_eq!(
+            StdPreviewSource
+                .walk_folder(&remote, &FolderWalkLimits::default())
+                .unwrap_err(),
+            not_available
         );
     }
 }

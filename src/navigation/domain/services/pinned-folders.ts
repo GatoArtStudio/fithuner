@@ -1,10 +1,10 @@
+import { nameOf } from "../../../shared/locations";
+
 export const MAX_PINNED_FOLDERS = 50;
 
 export type PinnedFolderStep = 1 | -1;
 
 const ROOT_PATH_PATTERN = /^([A-Za-z]:)?[\\/]*$/;
-const TRAILING_SEPARATORS_PATTERN = /[\\/]+$/;
-const PATH_SEPARATOR_PATTERN = /[\\/]/;
 
 export function isPinned(folders: string[], path: string): boolean {
   return folders.includes(path);
@@ -33,6 +33,5 @@ export function movePinnedFolder(folders: string[], path: string, step: PinnedFo
 
 export function pinnedFolderLabel(path: string): string {
   if (ROOT_PATH_PATTERN.test(path)) return path;
-  const segments = path.replace(TRAILING_SEPARATORS_PATTERN, "").split(PATH_SEPARATOR_PATTERN);
-  return segments[segments.length - 1];
+  return nameOf(path);
 }

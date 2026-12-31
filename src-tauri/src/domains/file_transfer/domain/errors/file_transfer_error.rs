@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::domains::shared_kernel::location::LocationError;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileTransferError {
     NotFound,
@@ -8,6 +10,11 @@ pub enum FileTransferError {
     InvalidDestination(String),
     CrossesDevices,
     Cancelled,
+    NotConnected,
+    /// The source is the destination, reached through another connection or through this computer.
+    SameFolder,
+    /// The copy is not possible, for the reason given, which is shown as it is.
+    Refused(String),
     Unexpected(String),
 }
 
@@ -20,9 +27,21 @@ impl fmt::Display for FileTransferError {
             Self::InvalidDestination(reason) => write!(formatter, "Invalid destination: {reason}"),
             Self::CrossesDevices => write!(formatter, "The destination is on another drive"),
             Self::Cancelled => write!(formatter, "The transfer was cancelled"),
+            Self::NotConnected => write!(formatter, "Connect to the server first"),
+            Self::SameFolder => write!(
+                formatter,
+                "The source and the destination are the same folder"
+            ),
+            Self::Refused(reason) => write!(formatter, "{reason}"),
             Self::Unexpected(reason) => write!(formatter, "Unexpected error: {reason}"),
         }
     }
 }
 
 impl std::error::Error for FileTransferError {}
+
+impl From<LocationError> for FileTransferError {
+    fn from(error: LocationError) -> Self {
+        Self::Unexpected(error.to_string())
+    }
+}

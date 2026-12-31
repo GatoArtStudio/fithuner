@@ -133,6 +133,32 @@ describe("workspace store", () => {
       expect(tabIds(store.getState())).toEqual([["s1"], ["s3", "s2"]]);
     });
 
+    it("moves a tab to the side of a split without creating or disposing sessions", () => {
+      const { store, created, disposed } = createFakeStore();
+      store.getState().newTab();
+      store.getState().toggleSplit();
+      const [firstPane, secondPane] = store.getState().workspace.panes;
+
+      store.getState().moveTabToSide(firstPane.tabs[1].id, "right");
+
+      expect(tabIds(store.getState())).toEqual([["s1"], ["s3", "s2"]]);
+      expect(store.getState().workspace.panes[0].id).toBe(firstPane.id);
+      expect(store.getState().workspace.panes[1].id).toBe(secondPane.id);
+      expect(created).toHaveLength(3);
+      expect(disposed).toEqual([]);
+    });
+
+    it("does nothing when the tab is already on that side", () => {
+      const { store } = createFakeStore();
+      store.getState().newTab();
+      store.getState().toggleSplit();
+      const before = store.getState().workspace;
+
+      store.getState().moveTabToSide(store.getState().workspace.panes[0].tabs[0].id, "left");
+
+      expect(store.getState().workspace).toBe(before);
+    });
+
     it("closes the pane and its session when its last tab closes", () => {
       const { store, disposed } = createFakeStore();
       store.getState().toggleSplit();
@@ -168,16 +194,42 @@ describe("workspace store", () => {
     expect(activeSessionId()).toBe("s2");
   });
 
-  it("reorders tabs and keeps the active one", () => {
-    const { store } = createFakeStore();
-    store.getState().newTab();
-    const [first] = store.getState().workspace.panes[0].tabs;
+  describe("placeTab", () => {
+    it("reorders within the pane and activates the tab", () => {
+      const { store } = createFakeStore();
+      store.getState().newTab();
+      store.getState().newTab();
+      const [first] = store.getState().workspace.panes[0].tabs;
 
-    store.getState().reorderTab(first.id, 1);
+      store.getState().placeTab(first.id, store.getState().workspace.panes[0].id, 2);
 
-    expect(tabIds(store.getState())).toEqual([["s2", "s1"]]);
-    const pane = activePaneOf(store.getState().workspace);
-    expect(activeTabOf(pane).sessionId).toBe("s2");
+      expect(tabIds(store.getState())).toEqual([["s2", "s3", "s1"]]);
+      expect(activeTabOf(activePaneOf(store.getState().workspace)).sessionId).toBe("s1");
+    });
+
+    it("moves the tab to the other pane at the index, keeping its session", () => {
+      const { store, created, disposed } = createFakeStore();
+      store.getState().newTab();
+      store.getState().toggleSplit();
+      const [, secondPane] = store.getState().workspace.panes;
+      const tabToMove = store.getState().workspace.panes[0].tabs[1];
+
+      store.getState().placeTab(tabToMove.id, secondPane.id, 0);
+
+      expect(tabIds(store.getState())).toEqual([["s1"], ["s2", "s3"]]);
+      expect(activeTabOf(activePaneOf(store.getState().workspace)).sessionId).toBe("s2");
+      expect(created).toHaveLength(3);
+      expect(disposed).toEqual([]);
+    });
+
+    it("ignores unknown tabs", () => {
+      const { store } = createFakeStore();
+      const before = store.getState().workspace;
+
+      store.getState().placeTab("nope", store.getState().workspace.panes[0].id, 0);
+
+      expect(store.getState().workspace).toBe(before);
+    });
   });
 
   it("clamps the split ratio", () => {

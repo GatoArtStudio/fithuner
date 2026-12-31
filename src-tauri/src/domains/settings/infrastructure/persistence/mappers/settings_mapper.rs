@@ -17,6 +17,14 @@ pub fn to_model(settings: &AppSettings) -> SettingsModel {
                 ThemePreference::System => ThemeModel::System,
                 ThemePreference::Light => ThemeModel::Light,
                 ThemePreference::Dark => ThemeModel::Dark,
+                ThemePreference::Black => ThemeModel::Black,
+                ThemePreference::Nord => ThemeModel::Nord,
+                ThemePreference::Dracula => ThemeModel::Dracula,
+                ThemePreference::CatppuccinMocha => ThemeModel::CatppuccinMocha,
+                ThemePreference::TokyoNight => ThemeModel::TokyoNight,
+                ThemePreference::GruvboxDark => ThemeModel::GruvboxDark,
+                ThemePreference::CatppuccinLatte => ThemeModel::CatppuccinLatte,
+                ThemePreference::SolarizedLight => ThemeModel::SolarizedLight,
             },
         },
         browsing: BrowsingModel {
@@ -41,6 +49,14 @@ pub fn to_domain(model: SettingsModel) -> AppSettings {
                 ThemeModel::System => ThemePreference::System,
                 ThemeModel::Light => ThemePreference::Light,
                 ThemeModel::Dark => ThemePreference::Dark,
+                ThemeModel::Black => ThemePreference::Black,
+                ThemeModel::Nord => ThemePreference::Nord,
+                ThemeModel::Dracula => ThemePreference::Dracula,
+                ThemeModel::CatppuccinMocha => ThemePreference::CatppuccinMocha,
+                ThemeModel::TokyoNight => ThemePreference::TokyoNight,
+                ThemeModel::GruvboxDark => ThemePreference::GruvboxDark,
+                ThemeModel::CatppuccinLatte => ThemePreference::CatppuccinLatte,
+                ThemeModel::SolarizedLight => ThemePreference::SolarizedLight,
             },
         },
         browsing: BrowsingSettings {
@@ -62,6 +78,21 @@ pub fn to_domain(model: SettingsModel) -> AppSettings {
 mod tests {
     use super::*;
     use crate::domains::settings::domain::{PreviewSettings, SidebarSettings};
+    use crate::domains::shared_kernel::location::Location;
+
+    const EVERY_THEME: [ThemePreference; 11] = [
+        ThemePreference::System,
+        ThemePreference::Light,
+        ThemePreference::Dark,
+        ThemePreference::Black,
+        ThemePreference::Nord,
+        ThemePreference::Dracula,
+        ThemePreference::CatppuccinMocha,
+        ThemePreference::TokyoNight,
+        ThemePreference::GruvboxDark,
+        ThemePreference::CatppuccinLatte,
+        ThemePreference::SolarizedLight,
+    ];
 
     #[test]
     fn round_trips_every_setting() {
@@ -79,7 +110,7 @@ mod tests {
                 quick_look_enabled: false,
                 ..PreviewSettings::default()
             },
-            sidebar: SidebarSettings::new([std::env::temp_dir().join("projects")]),
+            sidebar: SidebarSettings::new([Location::from(std::env::temp_dir().join("projects"))]),
             updates: UpdateSettings {
                 check_on_startup: false,
                 auto_download: true,
@@ -90,10 +121,22 @@ mod tests {
     }
 
     #[test]
+    fn keeps_every_theme_through_the_model() {
+        for theme in EVERY_THEME {
+            let settings = AppSettings {
+                appearance: AppearanceSettings { theme },
+                ..AppSettings::default()
+            };
+
+            assert_eq!(to_domain(to_model(&settings)).appearance.theme, theme);
+        }
+    }
+
+    #[test]
     fn keeps_the_order_of_saved_pinned_folders() {
         let folders = vec![
-            std::env::temp_dir().join("zeta"),
-            std::env::temp_dir().join("alpha"),
+            Location::from(std::env::temp_dir().join("zeta")),
+            Location::from(std::env::temp_dir().join("alpha")),
         ];
         let settings = AppSettings {
             sidebar: SidebarSettings::new(folders.clone()),

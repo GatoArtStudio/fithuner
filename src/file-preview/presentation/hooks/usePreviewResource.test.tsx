@@ -59,3 +59,74 @@ describe("useDebouncedValue", () => {
     vi.useRealTimers();
   });
 });
+
+describe("usePreviewResource with a delay", () => {
+  it("loads nothing for keys that change inside the delay, and loads only the one that stays", async () => {
+    const load = vi.fn(async (key: string) => `content of ${key}`);
+    const { result, rerender } = renderHook(
+      ({ key }: { key: string }) => usePreviewResource(key, () => load(key), { delayMillis: 40 }),
+      { initialProps: { key: "a" } },
+    );
+
+    rerender({ key: "b" });
+    rerender({ key: "c" });
+
+    await waitFor(() => expect(result.current).toEqual({ status: "ready", data: "content of c" }));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith("c");
+  });
+
+  it("does not load at all when the component goes away inside the delay", async () => {
+    const load = vi.fn(async () => "content");
+    const { unmount } = renderHook(() => usePreviewResource("a", load, { delayMillis: 40 }));
+
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("usePreviewResource disposal", () => {
+  it("disposes a value that arrives after its key has gone stale", async () => {
+    let resolveSlow: (value: string) => void = () => {};
+    const dispose = vi.fn();
+    const { rerender } = renderHook(
+      ({ key }: { key: string }) =>
+        usePreviewResource(key, () => (key === "a" ? new Promise<string>((resolve) => (resolveSlow = resolve)) : Promise.resolve("b")), {
+          dispose,
+        }),
+      { initialProps: { key: "a" } },
+    );
+
+    rerender({ key: "b" });
+    await act(async () => resolveSlow("late a"));
+
+    expect(dispose).toHaveBeenCalledWith("late a");
+  });
+
+  it("disposes the shown value when the key changes, and when the component goes away", async () => {
+    const dispose = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      ({ key }: { key: string }) => usePreviewResource(key, async () => `value of ${key}`, { dispose }),
+      { initialProps: { key: "a" } },
+    );
+    await waitFor(() => expect(result.current).toEqual({ status: "ready", data: "value of a" }));
+
+    rerender({ key: "b" });
+    expect(dispose).toHaveBeenCalledWith("value of a");
+
+    await waitFor(() => expect(result.current).toEqual({ status: "ready", data: "value of b" }));
+    unmount();
+    expect(dispose).toHaveBeenLastCalledWith("value of b");
+  });
+
+  it("disposes nothing that was never shown", () => {
+    const dispose = vi.fn();
+    const { unmount } = renderHook(() => usePreviewResource("a", () => new Promise<string>(() => {}), { dispose }));
+
+    unmount();
+
+    expect(dispose).not.toHaveBeenCalled();
+  });
+});

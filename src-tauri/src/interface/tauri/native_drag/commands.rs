@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
@@ -6,6 +5,7 @@ use tauri::{AppHandle, Emitter, State};
 use super::dtos::{NativeDragErrorDto, NativeDragFinishedDto, NativeDragModeDto};
 use crate::domains::native_drag::application::StartNativeDragUseCase;
 use crate::domains::native_drag::domain::{NativeDragError, NativeDragRequest};
+use crate::interface::tauri::locations::all_local_paths;
 
 pub const NATIVE_DRAG_FINISHED_EVENT: &str = "native-drag-finished";
 
@@ -16,9 +16,11 @@ pub async fn start_native_drag(
     paths: Vec<String>,
     mode: NativeDragModeDto,
 ) -> Result<(), NativeDragErrorDto> {
+    let paths =
+        all_local_paths(&paths).map_err(|error| NativeDragError::Unavailable(error.to_string()))?;
     let use_case = use_case.inner().clone();
     let request = NativeDragRequest {
-        paths: paths.into_iter().map(PathBuf::from).collect(),
+        paths,
         mode: mode.into(),
     };
 

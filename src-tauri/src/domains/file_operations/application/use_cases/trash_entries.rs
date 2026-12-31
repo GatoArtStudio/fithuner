@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::domains::file_operations::application::ports::{TrashEntriesUseCase, TrashPort};
 use crate::domains::file_operations::domain::BatchOutcome;
+use crate::domains::shared_kernel::location::Location;
 
 pub struct TrashEntries {
     trash: Arc<dyn TrashPort>,
@@ -19,8 +20,8 @@ impl TrashEntriesUseCase for TrashEntries {
         let mut outcome = BatchOutcome::default();
         for path in paths {
             match self.trash.move_to_trash(&path) {
-                Ok(()) => outcome.succeeded.push(path),
-                Err(error) => outcome.failed.push((path, error)),
+                Ok(()) => outcome.succeeded.push(Location::from(path)),
+                Err(error) => outcome.failed.push((Location::from(path), error)),
             }
         }
         outcome
@@ -42,11 +43,14 @@ mod tests {
             PathBuf::from("/docs/missing.txt"),
         ]);
 
-        assert_eq!(outcome.succeeded, vec![PathBuf::from("/docs/a.txt")]);
+        assert_eq!(
+            outcome.succeeded,
+            vec![Location::from(PathBuf::from("/docs/a.txt"))]
+        );
         assert_eq!(
             outcome.failed,
             vec![(
-                PathBuf::from("/docs/missing.txt"),
+                Location::from(PathBuf::from("/docs/missing.txt")),
                 FileOperationError::NotFound
             )]
         );

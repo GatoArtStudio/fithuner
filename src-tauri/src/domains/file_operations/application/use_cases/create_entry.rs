@@ -1,10 +1,10 @@
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::domains::file_operations::application::ports::{CreateEntryUseCase, EntryWriterPort};
 use crate::domains::file_operations::domain::{
     FileOperationError, NewEntryKind, UniqueNameGenerator,
 };
+use crate::domains::shared_kernel::location::Location;
 
 pub struct CreateEntry {
     entry_writer: Arc<dyn EntryWriterPort>,
@@ -19,34 +19,41 @@ impl CreateEntry {
 impl CreateEntryUseCase for CreateEntry {
     fn execute(
         &self,
-        parent_directory: &Path,
+        parent_directory: &Location,
         kind: NewEntryKind,
-    ) -> Result<PathBuf, FileOperationError> {
+    ) -> Result<Location, FileOperationError> {
         let existing_names = self.entry_writer.list_entry_names(parent_directory)?;
-        let new_path = parent_directory.join(UniqueNameGenerator::generate(kind, &existing_names));
+        let new_location =
+            parent_directory.join(UniqueNameGenerator::generate(kind, &existing_names))?;
 
         match kind {
-            NewEntryKind::File => self.entry_writer.create_file(&new_path)?,
-            NewEntryKind::Directory => self.entry_writer.create_directory(&new_path)?,
+            NewEntryKind::File => self.entry_writer.create_file(&new_location)?,
+            NewEntryKind::Directory => self.entry_writer.create_directory(&new_location)?,
         }
-        Ok(new_path)
+        Ok(new_location)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::domains::file_operations::application::use_cases::fake_ports::InMemoryEntries;
+
+    fn local(path: &str) -> Location {
+        Location::from(PathBuf::from(path))
+    }
 
     #[test]
     fn creates_a_folder_with_a_free_default_name() {
         let entries = Arc::new(InMemoryEntries::with_entries(&["/docs/New folder"]));
 
         let created = CreateEntry::new(entries.clone())
-            .execute(Path::new("/docs"), NewEntryKind::Directory)
+            .execute(&local("/docs"), NewEntryKind::Directory)
             .unwrap();
 
-        assert_eq!(created, PathBuf::from("/docs/New folder (2)"));
+        assert_eq!(created, local("/docs/New folder (2)"));
         assert!(entries.contains("/docs/New folder (2)"));
     }
 
@@ -55,9 +62,9 @@ mod tests {
         let entries = Arc::new(InMemoryEntries::default());
 
         let created = CreateEntry::new(entries)
-            .execute(Path::new("/docs"), NewEntryKind::File)
+            .execute(&local("/docs"), NewEntryKind::File)
             .unwrap();
 
-        assert_eq!(created, PathBuf::from("/docs/New file.txt"));
+        assert_eq!(created, local("/docs/New file.txt"));
     }
 }

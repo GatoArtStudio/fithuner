@@ -44,7 +44,8 @@ async function setup(pinnedFolders: string[] = []) {
     );
   }
 
-  const { result } = renderHook(() => useEntryMenuItems(), { wrapper: Wrapper });
+  const searchActions = { open: vi.fn(), showInFolder: vi.fn() };
+  const { result } = renderHook(() => useEntryMenuItems(searchActions), { wrapper: Wrapper });
   return { renderItems: result, settingsStore, toastStore };
 }
 
@@ -75,6 +76,14 @@ describe("useEntryMenuItems", () => {
     const labels = labelsOf(renderItems.current({ path: "/home/ana/Projects", kind: "directory" }));
 
     expect(labels[labels.length - 1]).toBe("Unpin from sidebar");
+  });
+
+  it("offers Cut, Copy and Paste for a file on a server, and no pin item", async () => {
+    const { renderItems } = await setup();
+
+    const labels = labelsOf(renderItems.current({ path: "remote://abc/var/www/index.html", kind: "file" }));
+
+    expect(labels).toEqual(["Cut", "Copy", "Paste"]);
   });
 
   it("does not offer a pin item for a file", async () => {
@@ -120,6 +129,33 @@ describe("useEntryMenuItems", () => {
 
     expect(toastStore.getState().toasts.map((toast) => toast.message)).toEqual([
       "You can pin up to 50 folders",
+    ]);
+  });
+});
+
+describe("useEntryMenuItems for search results", () => {
+  it("offers Open and Show in folder, then Cut and Copy, but no plain Paste for a file", async () => {
+    const { renderItems } = await setup();
+
+    const labels = labelsOf(renderItems.current({ path: "/home/ana/a.txt", kind: "file" }, "search"));
+
+    expect(labels).toEqual(["Open", "Show in folder", "separator", "Cut", "Copy"]);
+  });
+
+  it("offers Paste into folder and the pin item for a folder result", async () => {
+    const { renderItems } = await setup();
+
+    const labels = labelsOf(renderItems.current({ path: "/home/ana/Projects", kind: "directory" }, "search"));
+
+    expect(labels).toEqual([
+      "Open",
+      "Show in folder",
+      "separator",
+      "Cut",
+      "Copy",
+      "Paste into folder",
+      "separator",
+      "Pin to sidebar",
     ]);
   });
 });

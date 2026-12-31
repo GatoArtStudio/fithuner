@@ -36,9 +36,20 @@ export interface TransferConflict {
   targetInfo: ConflictEntryInfo;
 }
 
+export type TransferErrorKind =
+  | "notFound"
+  | "permissionDenied"
+  | "alreadyExists"
+  | "invalidDestination"
+  | "crossesDevices"
+  | "cancelled"
+  | "notConnected"
+  | "unexpected";
+
 export interface FailedTransfer {
   path: string;
   message: string;
+  kind: TransferErrorKind;
 }
 
 export interface TransferredEntry {
@@ -53,6 +64,8 @@ export interface TransferFinished {
   failed: FailedTransfer[];
   cancelled: boolean;
   transferred: TransferredEntry[];
+  /** The kind of the error in `error`, or null when there is none. */
+  errorKind: TransferErrorKind | null;
   error: string | null;
 }
 

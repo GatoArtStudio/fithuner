@@ -4,6 +4,7 @@ use crate::domains::file_transfer::domain::{
     ConflictDecision, ConflictResolution, EntryInfo, EntryKind, FileTransferError,
     TransferConflict, TransferMode, TransferOutcome, TransferProgress,
 };
+use crate::interface::tauri::locations::RejectedInput;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,7 +79,7 @@ impl TransferProgressDto {
             bytes_total: progress.bytes_total,
             files_done: progress.files_done,
             files_total: progress.files_total,
-            current_path: progress.current_path.to_string_lossy().into_owned(),
+            current_path: progress.current_path.to_string(),
         }
     }
 }
@@ -119,8 +120,8 @@ impl TransferConflictDto {
     pub fn new(transfer_id: &str, conflict: &TransferConflict) -> Self {
         Self {
             transfer_id: transfer_id.to_owned(),
-            source: conflict.source.to_string_lossy().into_owned(),
-            target: conflict.target.to_string_lossy().into_owned(),
+            source: conflict.source.to_string(),
+            target: conflict.target.to_string(),
             source_info: conflict.source_info.into(),
             target_info: conflict.target_info.into(),
         }
@@ -131,7 +132,33 @@ impl TransferConflictDto {
 #[serde(rename_all = "camelCase")]
 pub struct FailedTransferDto {
     path: String,
+    kind: &'static str,
     message: String,
+}
+
+impl FailedTransferDto {
+    fn new(path: String, error: &FileTransferError) -> Self {
+        Self {
+            path,
+            kind: error_kind(error),
+            message: error.to_string(),
+        }
+    }
+}
+
+fn error_kind(error: &FileTransferError) -> &'static str {
+    match error {
+        FileTransferError::NotFound => "notFound",
+        FileTransferError::PermissionDenied => "permissionDenied",
+        FileTransferError::AlreadyExists => "alreadyExists",
+        FileTransferError::InvalidDestination(_) => "invalidDestination",
+        FileTransferError::CrossesDevices => "crossesDevices",
+        FileTransferError::Cancelled => "cancelled",
+        FileTransferError::NotConnected => "notConnected",
+        FileTransferError::SameFolder
+        | FileTransferError::Refused(_)
+        | FileTransferError::Unexpected(_) => "unexpected",
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -151,13 +178,21 @@ pub struct TransferFinishedDto {
     cancelled: bool,
     transferred: Vec<TransferredEntryDto>,
     error: Option<String>,
+    error_kind: Option<&'static str>,
 }
 
 impl TransferFinishedDto {
+    /// Items that could not be parsed are reported as failures next to the ones the transfer hit.
     pub fn from_result(
         transfer_id: &str,
         result: Result<TransferOutcome, FileTransferError>,
+        rejected: Vec<RejectedInput>,
     ) -> Self {
+        let rejected_failures = rejected.into_iter().map(|(path, error)| FailedTransferDto {
+            path,
+            kind: "unexpected",
+            message: error.to_string(),
+        });
         match result {
             Ok(outcome) => Self {
                 transfer_id: transfer_id.to_owned(),
@@ -165,36 +200,111 @@ impl TransferFinishedDto {
                 skipped: outcome
                     .skipped
                     .into_iter()
-                    .map(|path| path.to_string_lossy().into_owned())
+                    .map(|path| path.to_string())
                     .collect(),
                 failed: outcome
                     .failed
                     .into_iter()
-                    .map(|(path, error)| FailedTransferDto {
-                        path: path.to_string_lossy().into_owned(),
-                        message: error.to_string(),
-                    })
+                    .map(|(path, error)| FailedTransferDto::new(path.to_string(), &error))
+                    .chain(rejected_failures)
                     .collect(),
                 cancelled: outcome.cancelled,
                 transferred: outcome
                     .transferred
                     .into_iter()
                     .map(|entry| TransferredEntryDto {
-                        from: entry.from.to_string_lossy().into_owned(),
-                        to: entry.to.to_string_lossy().into_owned(),
+                        from: entry.from.to_string(),
+                        to: entry.to.to_string(),
                     })
                     .collect(),
                 error: None,
+                error_kind: None,
             },
             Err(error) => Self {
                 transfer_id: transfer_id.to_owned(),
                 transferred_files: 0,
                 skipped: Vec::new(),
-                failed: Vec::new(),
+                failed: rejected_failures.collect(),
                 cancelled: false,
                 transferred: Vec::new(),
                 error: Some(error.to_string()),
+                error_kind: Some(error_kind(&error)),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::domains::shared_kernel::location::{Location, LocationError};
+
+    #[test]
+    fn rejected_sources_are_reported_as_failed_items_of_a_finished_transfer() {
+        let rejected = vec![(
+            "remote://nas".to_owned(),
+            LocationError::InvalidRemotePath("the path must start with /".to_owned()),
+        )];
+        let outcome = TransferOutcome {
+            transferred_files: 1,
+            failed: vec![(
+                Location::from(PathBuf::from("base").join("locked.txt")),
+                FileTransferError::PermissionDenied,
+            )],
+            ..TransferOutcome::default()
+        };
+
+        let json = serde_json::to_value(TransferFinishedDto::from_result(
+            "transfer-1",
+            Ok(outcome),
+            rejected,
+        ))
+        .unwrap();
+
+        assert_eq!(json["transferredFiles"], 1);
+        assert_eq!(
+            json["failed"],
+            json!([
+                {
+                    "path": Location::from(PathBuf::from("base").join("locked.txt")).to_string(),
+                    "kind": "permissionDenied",
+                    "message": "Permission denied"
+                },
+                {
+                    "path": "remote://nas",
+                    "kind": "unexpected",
+                    "message": "Invalid remote path: the path must start with /"
+                }
+            ])
+        );
+    }
+
+    #[test]
+    fn rejected_sources_are_kept_when_the_transfer_cannot_start() {
+        let rejected = vec![(
+            "remote://nas/a".to_owned(),
+            LocationError::RemoteNotAvailable,
+        )];
+
+        let json = serde_json::to_value(TransferFinishedDto::from_result(
+            "transfer-2",
+            Err(FileTransferError::NotFound),
+            rejected,
+        ))
+        .unwrap();
+
+        assert_eq!(json["error"], "The item does not exist");
+        assert_eq!(
+            json["failed"],
+            json!([{
+                "path": "remote://nas/a",
+                "kind": "unexpected",
+                "message": "Remote folders are not available"
+            }])
+        );
     }
 }
