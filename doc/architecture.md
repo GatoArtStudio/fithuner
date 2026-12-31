@@ -18,6 +18,8 @@ One folder per feature (browsing, navigation, workspace with tabs and panes, und
 ## Locations
 The backend names files and folders with `Location` (`domains/shared_kernel/location`): a local path, or an absolute path on a saved connection. The window sees text: local paths as they are, and remote ones as `remote://<connection id>/<path>`. Commands parse that text, and the shared path rules of the frontend live in `src/shared/locations`. `RoutingFileSystem` sends each listing to the disk or to the server session. File operations and transfers accept remote locations for create, rename, delete, copy and move. The preview reads text and images from a server, and opening a server file goes through a private copy. Trash, search, watching, the system clipboard and native drag still reject them. The names a person sees come from `describeLocation`, `describePath` and `describeLocationsIn` in `src/shared/locations`: a server folder is shown as "<connection name>/path", never as `remote://` text or the connection id. Server paths never reach the trash (`withoutServerTrash`) and never enter the undo history.
 
+Themes are blocks of design tokens in `src/shared/styles` (`tokens.css` for light and dark, `themes.css` for the rest), chosen with `data-theme`. A test checks that every theme has the same tokens and readable contrast. To add one, write its block and add its id to the list in `src/settings`, and to the Rust enum, model, mapper and DTO of the settings.
+
 The selection rules (ranges, anchor and cursor) are pure functions in `src/shared/selection`, used by the folder list and the trash. The last selected item is the cursor: preview, keyboard and scroll follow it.
 
 ## Checks
