@@ -136,6 +136,7 @@ describe("search results safety gate", () => {
     const { application, session } = await composeWithSearchResults([result(NESTED_FOLDER, "directory")]);
     session.searchStore.getState().selectOnly(NESTED_FOLDER);
     invoke.mockImplementation(async (command: string, args?: { parentPath?: string }) => {
+      if (command === "take_open_requests") return [];
       if (command === "read_clipboard_files") return { paths: [FILE], intent: "copy" };
       return answer(command, args);
     });

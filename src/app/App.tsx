@@ -88,11 +88,18 @@ import styles from "./App.module.css";
 interface ExplorerProps {
   connectBackendEvents: () => Promise<() => void>;
   startWorkspacePersistence: () => () => void;
+  takeOpenRequests: () => Promise<void>;
   openTrash: () => void;
   reloadTrashIfShown: () => void;
 }
 
-function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, reloadTrashIfShown }: ExplorerProps) {
+function Explorer({
+  connectBackendEvents,
+  startWorkspacePersistence,
+  takeOpenRequests,
+  openTrash,
+  reloadTrashIfShown,
+}: ExplorerProps) {
   const loadPlaces = usePlaces((state) => state.load);
   const openEntry = useFileOperations((state) => state.openEntry);
   const renamingPath = useFileOperations((state) => state.renamingPath);
@@ -197,13 +204,14 @@ function Explorer({ connectBackendEvents, startWorkspacePersistence, openTrash, 
     void loadSettings().then(() => {
       if (isDisposed) return;
       stopPersistence = startWorkspacePersistence();
+      void takeOpenRequests();
       return runStartupCheck();
     });
     return () => {
       isDisposed = true;
       stopPersistence?.();
     };
-  }, [loadSettings, runStartupCheck, startWorkspacePersistence]);
+  }, [loadSettings, runStartupCheck, startWorkspacePersistence, takeOpenRequests]);
 
   useEffect(() => {
     void loadPlaces();
@@ -308,6 +316,7 @@ export function App() {
                   <Explorer
                     connectBackendEvents={application.connectBackendEvents}
                     startWorkspacePersistence={application.startWorkspacePersistence}
+                    takeOpenRequests={application.takeOpenRequests}
                     openTrash={application.openTrash}
                     reloadTrashIfShown={application.reloadTrashIfShown}
                   />

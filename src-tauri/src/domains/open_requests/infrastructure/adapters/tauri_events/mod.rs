@@ -1,0 +1,3 @@
+mod tauri_open_requests_notifier;
+
+pub use tauri_open_requests_notifier::TauriOpenRequestsNotifier;

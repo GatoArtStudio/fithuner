@@ -133,6 +133,9 @@ pnpm tauri dev
 - Restoring from the trash works on Linux and Windows; macOS cannot restore items yet. Moving an item back to a folder on another drive is not supported.
 - The last 50 operations are kept while the app is open.
 
+## Opening from other applications
+`fithuner <path>` and "Show in folder" of other applications open the folder in the running window. On Linux, Fithuner takes these requests once it is the default folder application. See [Opening from other applications](doc/open-from-apps.md).
+
 ## Live folder updates
 - Folders that are open in any tab update by themselves when files are created, renamed or deleted by other programs, keeping your selection. Turn it off in Settings > General ("Update folders automatically").
 - Only the folders you are looking at are watched (not their subfolders). Some network or virtual file systems do not report changes; press `F5` there.

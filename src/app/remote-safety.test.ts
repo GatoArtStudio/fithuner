@@ -77,6 +77,7 @@ beforeEach(() => {
   systemClipboard = { paths: [LOCAL_FILE], intent: "copy" };
   invoke.mockReset();
   invoke.mockImplementation(async (command: string, args?: { path?: string; parentPath?: string; paths?: string[] }) => {
+    if (command === "take_open_requests") return [];
     if (command === "list_directory") {
       const path = args?.path ?? LOCAL_FOLDER;
       if (path.startsWith("remote://")) {

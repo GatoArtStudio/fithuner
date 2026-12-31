@@ -40,7 +40,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "deb": {
+        "desktopTemplate": "packaging/linux/fithuner.desktop.hbs"
+      },
+      "rpm": {
+        "desktopTemplate": "packaging/linux/fithuner.desktop.hbs"
+      }
+    }
   },
   "plugins": {
     "updater": {
