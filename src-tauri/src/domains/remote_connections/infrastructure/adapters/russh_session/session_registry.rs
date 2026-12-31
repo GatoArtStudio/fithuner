@@ -7,6 +7,7 @@ use russh_sftp::client::RawSftpSession;
 use tokio::sync::watch;
 
 use super::client_handler::ClientHandler;
+use super::server_capabilities::ServerCapabilities;
 use crate::domains::shared_kernel::location::{ConnectionId, RemotePath};
 
 /// A logged in session: the SSH connection, the SFTP channel on it and the home folder.
@@ -14,6 +15,7 @@ pub struct ActiveSession {
     pub handle: client::Handle<ClientHandler>,
     pub sftp: Arc<RawSftpSession>,
     pub home: RemotePath,
+    pub capabilities: ServerCapabilities,
 }
 
 impl ActiveSession {

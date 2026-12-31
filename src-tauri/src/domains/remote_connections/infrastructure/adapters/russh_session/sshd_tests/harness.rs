@@ -1,5 +1,4 @@
-//! Runs a throwaway sshd on loopback. Ignored by default: run with `cargo test -- --ignored`.
-//! Needs `sshd` and `ssh-keygen` on the PATH. Every file it writes lives in a temporary folder.
+//! Starts a throwaway sshd on loopback and logs in to it. Shared by the ignored sshd tests.
 
 use std::fs;
 use std::net::TcpListener;
@@ -9,21 +8,21 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::RusshRemoteSession;
+use super::super::RusshRemoteSession;
 use crate::domains::remote_connections::application::{RemoteSessionPort, ServerIdentityPort};
 use crate::domains::remote_connections::domain::{
     AuthMethod, ConnectionDetails, ConnectionError, ConnectionProfile, RecordSource,
-    RecordedServerKey, RemoteEntryKind, ServerIdentity, SessionAttempt,
+    RecordedServerKey, ServerIdentity, SessionAttempt,
 };
 use crate::domains::shared_kernel::location::ConnectionId;
 
 const SERVER_START_TIMEOUT: Duration = Duration::from_secs(10);
 const SERVER_POLL_INTERVAL: Duration = Duration::from_millis(100);
-const TEST_HOST: &str = "127.0.0.1";
-const TEST_USER_ENV: &str = "USER";
+pub(super) const TEST_HOST: &str = "127.0.0.1";
+pub(super) const TEST_USER_ENV: &str = "USER";
 
 #[derive(Default)]
-struct MemoryIdentities {
+pub(super) struct MemoryIdentities {
     keys: Mutex<Vec<RecordedServerKey>>,
 }
 
@@ -57,18 +56,61 @@ impl ServerIdentityPort for MemoryIdentities {
     }
 }
 
-struct RunningServer {
+pub(super) struct RunningServer {
     child: Child,
 }
 
-impl Drop for RunningServer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
+impl RunningServer {
+    /// Stops the server and every session it forked, as a crash of the machine would. The sessions are
+    /// children of the server process, so the whole tree is found and killed at once.
+    pub(super) fn kill(&mut self) {
+        let mut pids = process_tree(self.child.id());
+        pids.push(self.child.id());
+        let _ = Command::new("kill")
+            .arg("-KILL")
+            .args(pids.iter().map(u32::to_string))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let _ = self.child.wait();
     }
 }
 
-fn generate_key(path: &Path) {
+/// The processes below `root`, found with `ps`, which exists on Linux and macOS alike.
+fn process_tree(root: u32) -> Vec<u32> {
+    let listing = Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid="])
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    let pairs: Vec<(u32, u32)> = listing
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace().map(str::parse::<u32>);
+            match (fields.next(), fields.next()) {
+                (Some(Ok(pid)), Some(Ok(parent))) => Some((pid, parent)),
+                _ => None,
+            }
+        })
+        .collect();
+    let mut found = Vec::new();
+    let mut frontier = vec![root];
+    while let Some(parent) = frontier.pop() {
+        for (pid, _) in pairs.iter().filter(|(_, ppid)| *ppid == parent) {
+            found.push(*pid);
+            frontier.push(*pid);
+        }
+    }
+    found
+}
+
+impl Drop for RunningServer {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+pub(super) fn generate_key(path: &Path) {
     let status = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-f"])
         .arg(path)
@@ -86,7 +128,7 @@ fn find_sshd() -> PathBuf {
 }
 
 /// One login attempt, begun and ended the way the use case does it.
-fn connect_once(
+pub(super) fn connect_once(
     sessions: &RusshRemoteSession,
     profile: &ConnectionProfile,
 ) -> Result<SessionAttempt, ConnectionError> {
@@ -96,14 +138,24 @@ fn connect_once(
     result
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind((TEST_HOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .expect("a free loopback port")
-        .port()
+/// A free port that no other test of this run has taken. The system can hand out the same port twice
+/// before the first server listens on it, and a test would then talk to the server of another one.
+pub(super) fn free_port() -> u16 {
+    static TAKEN_PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+    loop {
+        let port = TcpListener::bind((TEST_HOST, 0))
+            .and_then(|listener| listener.local_addr())
+            .expect("a free loopback port")
+            .port();
+        let mut taken = TAKEN_PORTS.lock().unwrap();
+        if !taken.contains(&port) {
+            taken.push(port);
+            return port;
+        }
+    }
 }
 
-fn start_server(directory: &Path, port: u16) -> RunningServer {
+pub(super) fn start_server(directory: &Path, port: u16) -> RunningServer {
     let host_key = directory.join("host_key");
     let client_key = directory.join("client_key");
     generate_key(&host_key);
@@ -149,7 +201,12 @@ fn wait_until_listening(port: u16) {
     panic!("the test sshd did not start listening");
 }
 
-fn profile(port: u16, user: &str, key: PathBuf, start_folder: &Path) -> ConnectionProfile {
+pub(super) fn profile(
+    port: u16,
+    user: &str,
+    key: PathBuf,
+    start_folder: &Path,
+) -> ConnectionProfile {
     ConnectionProfile::new(
         ConnectionId::parse("test-server").unwrap(),
         ConnectionDetails {
@@ -165,91 +222,23 @@ fn profile(port: u16, user: &str, key: PathBuf, start_folder: &Path) -> Connecti
     .unwrap()
 }
 
-#[test]
-#[ignore]
-fn lists_a_folder_over_sftp_after_the_server_is_trusted() {
+/// Logs in to a fresh server whose root is `directory`. The session is trusted and ready for file work.
+pub(super) fn logged_in(
+    directory: &Path,
+) -> (RunningServer, RusshRemoteSession, ConnectionProfile) {
     let user = std::env::var(TEST_USER_ENV).expect("USER must be set to log in to the test sshd");
-    let directory = tempfile::tempdir().unwrap();
     let port = free_port();
-    let _server = start_server(directory.path(), port);
-    let listed = directory.path().join("listed");
-    fs::create_dir(&listed).unwrap();
-    fs::write(listed.join("visible.txt"), b"hello").unwrap();
-    #[cfg(unix)]
-    {
-        fs::create_dir(listed.join("real")).unwrap();
-        std::os::unix::fs::symlink(listed.join("real"), listed.join("link")).unwrap();
-    }
-
+    let server = start_server(directory, port);
     let identities = Arc::new(MemoryIdentities::default());
     let sessions = RusshRemoteSession::new(identities.clone()).unwrap();
-    let profile = profile(port, &user, directory.path().join("client_key"), &listed);
-    let id = profile.id().clone();
-
-    let first = connect_once(&sessions, &profile).unwrap();
-    assert!(matches!(first, SessionAttempt::UntrustedServer { .. }));
-    assert!(!sessions.is_connected(&id));
-
-    let identity = match first {
-        SessionAttempt::UntrustedServer { identity, .. } => identity,
-        _ => unreachable!("checked above"),
-    };
-    identities.remember(TEST_HOST, port, &identity).unwrap();
-
-    let second = connect_once(&sessions, &profile).unwrap();
-    assert!(matches!(second, SessionAttempt::Connected { .. }));
-    assert!(sessions.is_connected(&id));
-
-    let entries = sessions
-        .read_directory(
-            &id,
-            &crate::domains::shared_kernel::location::RemotePath::parse(&listed.to_string_lossy())
-                .unwrap(),
-        )
-        .unwrap();
-    let visible = entries
-        .iter()
-        .find(|entry| entry.name == "visible.txt")
-        .unwrap();
-    assert_eq!(visible.size_in_bytes, 5);
-    assert!(!visible.is_symlink);
-    #[cfg(unix)]
-    {
-        assert_eq!(entries.len(), 3);
-        let link = entries.iter().find(|entry| entry.name == "link").unwrap();
-        assert!(link.is_symlink);
-        assert_eq!(link.kind, RemoteEntryKind::Directory);
-    }
-
-    sessions.disconnect(&id);
-    assert!(!sessions.is_connected(&id));
-}
-
-#[test]
-#[ignore]
-fn a_key_the_server_does_not_authorize_is_refused() {
-    let user = std::env::var(TEST_USER_ENV).expect("USER must be set to log in to the test sshd");
-    let directory = tempfile::tempdir().unwrap();
-    let port = free_port();
-    let _server = start_server(directory.path(), port);
-    let other_key = directory.path().join("other_key");
-    generate_key(&other_key);
-
-    let identities = Arc::new(MemoryIdentities::default());
-    let sessions = RusshRemoteSession::new(identities.clone()).unwrap();
-    let profile = profile(port, &user, other_key, directory.path());
+    let profile = profile(port, &user, directory.join("client_key"), directory);
     let first = connect_once(&sessions, &profile).unwrap();
     let identity = match first {
         SessionAttempt::UntrustedServer { identity, .. } => identity,
         _ => panic!("the first contact must ask to trust the server"),
     };
     identities.remember(TEST_HOST, port, &identity).unwrap();
-
-    let refused = connect_once(&sessions, &profile);
-
-    assert!(matches!(
-        refused,
-        Err(ConnectionError::AuthenticationFailed(_))
-    ));
-    assert!(!sessions.is_connected(profile.id()));
+    let second = connect_once(&sessions, &profile).unwrap();
+    assert!(matches!(second, SessionAttempt::Connected { .. }));
+    (server, sessions, profile)
 }

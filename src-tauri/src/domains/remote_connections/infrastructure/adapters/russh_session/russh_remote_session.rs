@@ -9,6 +9,7 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::login::{FlowOutcome, open_session, preferred_algorithms};
+use super::russh_files::RusshRemoteFiles;
 use super::session_registry::{ActiveSession, SessionRegistry};
 use super::sftp_listing::list_folder;
 use crate::domains::remote_connections::application::{RemoteSessionPort, ServerIdentityPort};
@@ -26,7 +27,7 @@ const REQUEST_ENDED_MESSAGE: &str = "The request ended unexpectedly";
 
 /// The SFTP session adapter. It owns a tokio runtime, so blocking callers never run on a tokio worker.
 pub struct RusshRemoteSession {
-    _runtime: Runtime,
+    runtime: Arc<Runtime>,
     runtime_handle: RuntimeHandle,
     identities: Arc<dyn ServerIdentityPort>,
     sessions: Arc<SessionRegistry>,
@@ -51,11 +52,16 @@ impl RusshRemoteSession {
             .build()?;
         let runtime_handle = runtime.handle().clone();
         Ok(Self {
-            _runtime: runtime,
+            runtime: Arc::new(runtime),
             runtime_handle,
             identities,
             sessions: Arc::new(SessionRegistry::default()),
         })
+    }
+
+    /// File operations on the same sessions. They keep the runtime alive, so they can outlive this value.
+    pub fn files(&self) -> RusshRemoteFiles {
+        RusshRemoteFiles::new(Arc::clone(&self.runtime), Arc::clone(&self.sessions))
     }
 
     /// The session of the connection, unless it has died; a dead one is forgotten.

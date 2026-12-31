@@ -3,13 +3,14 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use russh_sftp::client::RawSftpSession;
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::{File, FileAttributes, FileType, SftpHandle, StatusCode};
 
 use super::error_mapping::sftp_error;
+use super::russh_files::requests::REQUEST_TIMEOUT;
 use crate::domains::remote_connections::domain::{
     RemoteEntry, RemoteEntryKind, RemoteSessionError, entry_name_from_bytes,
 };
@@ -101,10 +102,16 @@ async fn resolve_symlinks(
     resolved
 }
 
-async fn read_names(sftp: &RawSftpSession, folder: &str) -> Result<Vec<File>, RemoteSessionError> {
-    let handle = match sftp.opendir(folder).await {
-        Ok(opened) => opened.handle,
-        Err(error) => return Err(open_error(sftp, folder, error).await),
+/// Reads every name of a folder. Each request has its own timeout, so a large folder is read in full
+/// as long as the server keeps answering.
+pub(super) async fn read_names(
+    sftp: &RawSftpSession,
+    folder: &str,
+) -> Result<Vec<File>, RemoteSessionError> {
+    let handle = match timeout(REQUEST_TIMEOUT, sftp.opendir(folder)).await {
+        Ok(Ok(opened)) => opened.handle,
+        Ok(Err(error)) => return Err(open_error(sftp, folder, error).await),
+        Err(_) => return Err(RemoteSessionError::TimedOut),
     };
     let names = read_all_batches(sftp, &handle).await;
     // A failed read is the error to report, so a failure to close the handle afterwards is not reported again.
@@ -139,8 +146,9 @@ async fn read_all_batches(
 ) -> Result<Vec<File>, RemoteSessionError> {
     let mut names = Vec::new();
     loop {
-        match sftp.readdir(handle.clone()).await {
-            Ok(batch) => {
+        match timeout(REQUEST_TIMEOUT, sftp.readdir(handle.clone())).await {
+            Err(_) => return Err(RemoteSessionError::TimedOut),
+            Ok(Ok(batch)) => {
                 for file in batch.files {
                     if names.len() == MAX_ENTRIES_PER_FOLDER {
                         return Err(RemoteSessionError::TooManyEntries);
@@ -148,10 +156,10 @@ async fn read_all_batches(
                     names.push(file);
                 }
             }
-            Err(SftpError::Status(status)) if status.status_code == StatusCode::Eof => {
+            Ok(Err(SftpError::Status(status))) if status.status_code == StatusCode::Eof => {
                 return Ok(names);
             }
-            Err(error) => return Err(sftp_error(error)),
+            Ok(Err(error)) => return Err(sftp_error(error)),
         }
     }
 }
